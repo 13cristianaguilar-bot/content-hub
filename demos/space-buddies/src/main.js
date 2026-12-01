@@ -1375,7 +1375,6 @@ function frame(now) {
   };
   if (race.phase !== "race") wish = { x: 0, z: 0, jump: false, dive: false, grab: false, holdJump: false };
   const botMode = params.get("bot");
-  if (botMode && race.phase === "race" && !race.player.seated && !race.player.eliminated) wish = botWish(race, botMode);
   const qaRate = Math.max(1, Math.min(8, Number(params.get("qa")) || 1));
   if (hitStop > 0) {
     hitStop -= dt;
@@ -1385,7 +1384,9 @@ function frame(now) {
   let steps = 0;
   while (hitStop <= 0 && acc >= STEP && steps < Math.min(48, 8 * qaRate)) {
     try {
-      step(race, STEP, steps === 0 ? wish : { x: wish.x, z: wish.z, jump: false, dive: false, grab: false, holdJump: wish.holdJump });
+      if (botMode && race.phase === "race" && !race.player.seated && !race.player.eliminated) wish = botWish(race, botMode);
+      const pulsed = steps === 0 || !!botMode;
+      step(race, STEP, pulsed ? wish : { x: wish.x, z: wish.z, jump: false, dive: false, grab: false, holdJump: wish.holdJump });
     } catch (err) {
       reportError(err);
       acc = 0;

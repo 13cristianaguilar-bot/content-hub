@@ -44,9 +44,9 @@ export function behindBuddy(player) {
   };
 }
 
-export function flyoverShot(t, dur, far, player) {
+export function flyoverShot(t, dur, far, player, end) {
   const ease = smooth(t / dur);
-  const behind = behindBuddy(player);
+  const behind = end || behindBuddy(player);
   const from = {
     x: far.x + 4,
     y: (far.y || 0) + 24,

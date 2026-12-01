@@ -117,7 +117,42 @@ function partsOf(gltf, gradientMap, override, wind) {
   return { parts, lift: -box.min.y };
 }
 
+let routePts = [];
+function routePush(x, z) {
+  let best = null;
+  for (let i = 0; i < routePts.length - 1; i++) {
+    const a = routePts[i];
+    const b = routePts[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len2 = dx * dx + dz * dz || 1;
+    let t = ((x - a.x) * dx + (z - a.z) * dz) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const px = a.x + dx * t;
+    const pz = a.z + dz * t;
+    const ox = x - px;
+    const oz = z - pz;
+    const dist = Math.hypot(ox, oz);
+    if (!best || dist < best.dist) {
+      const side = ox * dz - oz * dx;
+      const nx = side >= 0 ? dz / Math.sqrt(len2) : -dz / Math.sqrt(len2);
+      const nz = side >= 0 ? -dx / Math.sqrt(len2) : dx / Math.sqrt(len2);
+      best = { dist, nx, nz };
+    }
+  }
+  return best;
+}
+function shiftOffRoute(spots) {
+  return spots.map((spot) => {
+    const hit = routePush(spot.x, spot.z);
+    if (!hit || hit.dist > 2.6 || hit.dist < 0.05) return spot;
+    const push = 3.6 - hit.dist;
+    return { ...spot, x: spot.x + hit.nx * push, z: spot.z + hit.nz * push };
+  });
+}
+
 function scatter(scene, gltf, gradientMap, spots, override, wind) {
+  spots = shiftOffRoute(spots);
   if (!gltf || !spots.length) return;
   const { parts, lift } = partsOf(gltf, gradientMap, override, wind);
   const dummy = new THREE.Object3D();
@@ -137,14 +172,15 @@ function scatter(scene, gltf, gradientMap, spots, override, wind) {
   }
   const shadow = new THREE.InstancedMesh(
     new THREE.CircleGeometry(1, 12),
-    new THREE.MeshBasicMaterial({ color: 0x1e2440, transparent: true, opacity: 0.3, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0xb7e39a, transparent: true, opacity: 0.22, depthWrite: false }),
     spots.length
   );
   const dummyS = new THREE.Object3D();
   spots.forEach((spot, i) => {
     dummyS.position.set(spot.x, (spot.y || 0) + 0.05, spot.z);
     dummyS.rotation.set(-Math.PI / 2, 0, 0);
-    dummyS.scale.setScalar(Math.max(0.35, spot.s * 1.6));
+    const near = routePush(spot.x, spot.z);
+    dummyS.scale.setScalar(near && near.dist < 4.5 ? 0.001 : Math.max(0.35, spot.s * 1.6));
     dummyS.updateMatrix();
     shadow.setMatrixAt(i, dummyS.matrix);
   });
@@ -201,7 +237,7 @@ function candyBlobs(scene, spots, color, gradientMap) {
   const dummy = new THREE.Object3D();
   const shadow = new THREE.InstancedMesh(
     new THREE.CircleGeometry(1, 12),
-    new THREE.MeshBasicMaterial({ color: 0x1e2440, transparent: true, opacity: 0.3, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0xb7e39a, transparent: true, opacity: 0.22, depthWrite: false }),
     spots.length
   );
   const dummyS = new THREE.Object3D();
@@ -213,7 +249,8 @@ function candyBlobs(scene, spots, color, gradientMap) {
     mesh.setMatrixAt(i, dummy.matrix);
     dummyS.position.set(spot.x, (spot.y || 0) + 0.06, spot.z);
     dummyS.rotation.set(-Math.PI / 2, 0, 0);
-    dummyS.scale.setScalar(Math.max(0.5, spot.s * 1.4));
+    const near = routePush(spot.x, spot.z);
+    dummyS.scale.setScalar(near && near.dist < 4.5 ? 0.001 : Math.max(0.5, spot.s * 1.4));
     dummyS.updateMatrix();
     shadow.setMatrixAt(i, dummyS.matrix);
   });
@@ -246,6 +283,7 @@ const MEADOW_HILL = (name) => {
 };
 
 export function placeMeadowDressing(scene, course, gradientMap, gltfs) {
+  routePts = (course.routes && course.routes[0]) || course.waypoints || [];
   const hub = (course.hubs || []).find((h) => h.zone === "meadow") || { x: 0, z: 40, r: 24 };
   const trees = cluster(hub.x - 10, hub.z - 1, 6, 3.2, 0.62);
   const fats = cluster(hub.x + 9, hub.z + 13, 4, 2.8, 0.72);

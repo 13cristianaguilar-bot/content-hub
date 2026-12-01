@@ -299,6 +299,7 @@ function applyRound() {
   race.cfg.collapseDelay = cfg.quick ? 2.5 : (race.kind === "gate" ? 1.2 : 4);
   race.windMul = planet === 2 ? 1.12 : planet === 3 ? 0.85 : 1;
   race.planetN = planet;
+  race.paceQualify = planet === 1 && race.kind === "gate" && !cfg.quick;
   if (planet === 2) {
     for (const roller of race.rollers) roller.speed *= roller.planetTuned ? 1 : 1.3;
     for (const plat of race.platforms) {
@@ -314,6 +315,30 @@ function applyRound() {
   if (world && world.showPlanetHazards) world.showPlanetHazards(planet, p.mix);
   const g = groundAt(course, 0, startZ);
   const y = g ? g.y : 0;
+  if (race.kind === "survival") {
+    let home = null;
+    for (const pad of course.floors) {
+      if (pad.bridge || pad.zone !== "meadow" || pad.rx < 12) continue;
+      const dist = Math.hypot(pad.x, pad.z - startZ);
+      if (!home || dist < Math.hypot(home.x, home.z - startZ)) home = pad;
+    }
+    const hx = home ? home.x : 0;
+    const hz = home ? home.z : startZ + 8;
+    race.survival = {
+      x: hx,
+      z: hz,
+      y: home ? home.y : y,
+      angle: 0.4,
+      len: 7.2,
+      speed: 0.7,
+      baseSpeed: 0.7,
+      nextDrop: 8,
+      grace: 8,
+      homeX: hx,
+      homeZ: hz,
+      homeR: home ? Math.min(11, home.rx * 0.42) : 8,
+    };
+  } else race.survival = null;
   race.racers.forEach((r, i) => {
     const keep = !alive || alive.has(r.id);
     r.qualified = false;
@@ -326,10 +351,10 @@ function applyRound() {
     r.eliminated = false;
     if (race.kind === "survival") {
       const count = race.racers.length;
-      const radius = Math.max(7.2, (count * 2.4) / (2 * Math.PI));
-      const ang = Math.PI + (i / count) * Math.PI * 2;
-      r.pos.x = Math.sin(ang) * radius;
-      r.pos.z = startZ + 8 + Math.cos(ang) * radius;
+      const ring = Math.min(4.6, (race.survival.homeR || 8) * 0.55);
+      const ang = (i / count) * Math.PI * 2;
+      r.pos.x = race.survival.homeX + Math.cos(ang) * ring;
+      r.pos.z = race.survival.homeZ + Math.sin(ang) * ring;
     } else {
       r.pos.x = ((i % 5) - 2) * 1.7;
       r.pos.z = startZ + Math.floor(i / 5) * 1.2;
@@ -352,9 +377,6 @@ function applyRound() {
   race.seatsFilled = 0;
   race.fallers = [];
   race.finishOrder = [];
-  if (race.kind === "survival") {
-    race.survival = { x: 0, z: startZ + 8, y, angle: 0.4, len: 7.2, speed: 0.7, nextDrop: 8 };
-  } else race.survival = null;
   if (race.seats) race.seats = race.seats.map(() => null);
   if (world.setTheme) world.setTheme(planet);
   race.holdLaunch = cineOn ? cineDuration("launch") : 0;
@@ -1087,6 +1109,32 @@ function updateHud(dt) {
       const right = dx * -Math.cos(yaw) + dz * -Math.sin(yaw);
       const ang = Math.atan2(right, fwd);
       arrow.style.transform = "rotate(" + ang.toFixed(3) + "rad)";
+    }
+  }
+  const crownMark = document.getElementById("crown-mark");
+  const crownArrow = document.getElementById("crown-arrow");
+  if (crownMark && crownArrow) {
+    const showCrown = started && race && race.kind === "crown" && race.crown && (race.phase === "race" || race.phase === "countdown") && !paused;
+    let holder = null;
+    if (showCrown) holder = race.racers.find((r) => r.id === race.crownHolder && !r.eliminated) || null;
+    const target = holder || { pos: race && race.crown ? { x: race.crown.x, y: race.crown.y || 0, z: race.crown.z } : { x: 0, y: 0, z: 0 } };
+    const seen = showCrown && world && world.project ? world.project(target.pos.x, target.pos.y + (holder ? 2.3 : 18), target.pos.z) : null;
+    const onScreen = !!(seen && seen.w > 0 && Math.abs(seen.x) < 0.9 && Math.abs(seen.y) < 0.88);
+    crownMark.hidden = !(showCrown && holder && onScreen);
+    crownArrow.hidden = !(showCrown && !onScreen);
+    if (showCrown && holder && onScreen && seen) {
+      crownMark.style.left = ((seen.x * 0.5 + 0.5) * window.innerWidth) + "px";
+      crownMark.style.top = ((-seen.y * 0.5 + 0.5) * window.innerHeight) + "px";
+      const hold = Math.max(0, Math.min(1, (holder.crownT || 0) / (cfg.quick ? 4.2 : 5)));
+      crownMark.style.setProperty("--hold", (hold * 100).toFixed(0) + "%");
+    }
+    if (showCrown && !onScreen && seen) {
+      const x = Math.max(-1, Math.min(1, seen.x));
+      const y = Math.max(-1, Math.min(1, seen.y));
+      const left = Math.max(16, Math.min(window.innerWidth - 52, (x * 0.5 + 0.5) * window.innerWidth));
+      const top = Math.max(72, Math.min(window.innerHeight - 140, (-y * 0.5 + 0.5) * window.innerHeight));
+      crownArrow.style.left = left + "px";
+      crownArrow.style.top = top + "px";
     }
   }
 }

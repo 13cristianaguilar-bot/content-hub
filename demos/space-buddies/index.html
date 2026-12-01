@@ -502,6 +502,8 @@ button { font-family: inherit; touch-action: manipulation; }
   <div id="zone" hidden>MEADOW</div>
   <div id="toast" hidden>CHECKPOINT</div>
   <div id="ship-arrow" hidden>SHIP</div>
+  <div id="crown-mark" hidden><b>♛</b><i id="crown-meter"></i></div>
+  <div id="crown-arrow" hidden>♛</div>
   <button id="cine-skip" class="sb-btn sb-btn--secondary" type="button" hidden>TAP TO SKIP</button>
   <div id="countdown" hidden>
     <div>
@@ -575,7 +577,7 @@ button { font-family: inherit; touch-action: manipulation; }
   </div>
 </div>
 <script src="ui/sb-ui.js"></script>
-    <script src="game.js?v=102"></script>
+    <script src="game.js?v=103"></script>
 <style>
 #cine-skip { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; pointer-events: auto; }
 #settings .sb-card { max-height: calc(100vh - 36px); overflow: auto; }
@@ -665,6 +667,22 @@ button { font-family: inherit; touch-action: manipulation; }
   font-size: 15px;
   box-shadow: 0 4px 0 #1e2440;
 }
+#crown-mark[hidden], #crown-arrow[hidden] { display: none !important; }
+#crown-mark, #crown-arrow {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  color: #1e2440;
+  background: #ffe14a;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 #1e2440;
+  font-weight: 700;
+}
+#crown-mark { transform: translate(-50%, -120%); display: grid; justify-items: center; gap: 2px; padding: 4px 8px 6px; min-width: 54px; }
+#crown-mark b { font-size: 18px; line-height: 1; }
+#crown-mark i { display: block; width: 46px; height: 8px; border-radius: 99px; background: #1e2440; overflow: hidden; }
+#crown-mark i::before { content: ""; display: block; height: 100%; width: var(--hold, 0%); background: #ff6b6b; }
+#crown-arrow { width: 36px; height: 36px; display: grid; place-items: center; font-size: 18px; }
 #timer.is-low { animation: timerPulse 0.45s steps(2, end) infinite; }
 #timer.is-low b { color: #ff6b6b; }
 @keyframes timerPulse { 50% { transform: scale(1.06); } }

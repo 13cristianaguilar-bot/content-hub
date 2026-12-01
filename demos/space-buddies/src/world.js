@@ -1082,7 +1082,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       for (let i = 0; i < posts; i++) {
         const along = (i / (posts - 1) - 0.5) * pad.rz * 1.4;
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.85, 0.38), side < 0 ? curbCream : curbCoral);
-        post.position.set(pad.x + side * (pad.rx + 0.35), pad.y + 0.42, pad.z + along);
+        post.position.set(pad.x + side * (pad.rx + 1.8), pad.y + 0.42, pad.z + along);
         post.castShadow = false;
         scene.add(post);
       }
@@ -1101,7 +1101,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         const sideZ = bit.ax;
         for (const side of [-1, 1]) {
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.62, 0.32), side < 0 ? curbCream : curbCoral);
-          post.position.set(bit.x + side * sideX * (bit.rx + 0.22), bit.y + 0.31, bit.z + side * sideZ * (bit.rx + 0.22));
+          post.position.set(bit.x + side * sideX * (bit.rx + 1.7), bit.y + 0.31, bit.z + side * sideZ * (bit.rx + 1.7));
           post.castShadow = false;
           scene.add(post);
         }
@@ -1111,7 +1111,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     if (pad.rx < 4 || pad.rx >= 10 || pad.zone === "ship") continue;
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.62, 0.32), side < 0 ? curbCream : curbCoral);
-      post.position.set(pad.x + side * (pad.rx + 0.28), pad.y + 0.31, pad.z);
+      post.position.set(pad.x + side * (pad.rx + 1.7), pad.y + 0.31, pad.z);
       post.castShadow = false;
       scene.add(post);
     }
@@ -1191,7 +1191,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
   scene.add(ring);
   const goalBeam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.55, 0.9, 28, 10, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
   goalBeam.userData.bloom = true;
   scene.add(goalBeam);
@@ -1275,25 +1275,33 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     climb: [0xfff6e5, 0xd2a0e8, 0xff9fe0],
     ship: [0xfff6e5, 0xffd09a, 0x9ae4ff],
   };
+  const pathAccent = {
+    meadow: 0xffe56a,
+    canyon: 0xffe0b0,
+    sky: 0xffd23f,
+    ice: 0xd7f4ff,
+    climb: 0xff9fe0,
+    ship: 0xffd09a,
+  };
   const trimSpots = [];
-  for (const pad of course.floors || []) {
-    if (pad.rx < 2.2 || pad.zone === "ship") continue;
-    const rings = [0.88];
-    const count = Math.max(3, Math.round((pad.rx + pad.rz) / 6));
-    const kinds = [0, 1, 3];
-    for (const radius of rings) {
-      for (let n = 0; n < count; n++) {
-        const a = (n / count) * Math.PI * 2 + pad.z * 0.07 + radius;
-        trimSpots.push({
-          x: pad.x + Math.cos(a) * pad.rx * radius,
-          y: pad.y,
-          z: pad.z + Math.sin(a) * pad.rz * radius,
-          zone: pad.zone,
-          kind: kinds[(n + Math.floor(pad.z)) % kinds.length],
-          spin: n,
-        });
-      }
-    }
+  const arrowRoute = (course.routes && course.routes[0]) || course.waypoints || [];
+  for (let i = 0; i < arrowRoute.length - 1; i += 2) {
+    const a = arrowRoute[i];
+    const b = arrowRoute[Math.min(arrowRoute.length - 1, i + 1)];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    if (dx * dx + dz * dz < 36) continue;
+    let zone = course.zones[0].id;
+    for (const item of course.zones) if (a.z >= item.z0) zone = item.id;
+    trimSpots.push({
+      x: a.x + dx * 0.5,
+      y: a.y || 0,
+      z: a.z + dz * 0.5,
+      zone,
+      kind: 1,
+      spin: Math.atan2(dx, dz),
+      accent: pathAccent[zone] || 0xffe56a,
+    });
   }
   function toyMesh(geo, spots, kinds) {
     const list = spots.filter((s) => kinds.includes(s.kind));
@@ -1306,7 +1314,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     const color = new THREE.Color();
     list.forEach((s, i) => {
       const palette = toyColors[s.zone] || toyColors.meadow;
-      color.setHex(palette[i % palette.length]);
+      color.setHex(s.accent || palette[i % palette.length]);
       mesh.setColorAt(i, color);
       dummy.position.set(s.x, s.y + 0.08, s.z);
       dummy.rotation.set(s.kind === 1 ? Math.PI / 2 : 0, s.spin, 0);
@@ -1321,29 +1329,11 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     mesh.userData.spots = list;
     return mesh;
   }
-  const pillarMesh = toyMesh(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 6), trimSpots, [0]);
-  const arrowMesh = toyMesh(new THREE.ConeGeometry(0.14, 0.28, 5), trimSpots, [1]);
-  const starMesh = toyMesh(new THREE.OctahedronGeometry(0.12, 0), trimSpots, [3]);
-  if (starMesh) starMesh.userData.bloom = true;
+  const pillarMesh = null;
+  const arrowMesh = toyMesh(new THREE.ConeGeometry(0.22, 0.46, 5), trimSpots, [1]);
+  const starMesh = null;
   const balloonMesh = null;
   void pillarMesh; void arrowMesh;
-  if (trimSpots.length) {
-    const contacts = new THREE.InstancedMesh(
-      new THREE.CircleGeometry(0.55, 8),
-      new THREE.MeshBasicMaterial({ color: 0x1a1430, transparent: true, opacity: 0.28, depthWrite: false }),
-      trimSpots.length
-    );
-    const contactDummy = new THREE.Object3D();
-    trimSpots.forEach((s, i) => {
-      contactDummy.position.set(s.x, s.y + 0.04, s.z);
-      contactDummy.rotation.x = -Math.PI / 2;
-      contactDummy.scale.setScalar(s.kind === 5 ? 1.4 : 0.8);
-      contactDummy.updateMatrix();
-      contacts.setMatrixAt(i, contactDummy.matrix);
-    });
-    contacts.instanceMatrix.needsUpdate = true;
-    scene.add(contacts);
-  }
   const liquids = [];
   function addLiquid(color, x, y, z, radius) {
     const mat = new THREE.ShaderMaterial({
@@ -1600,11 +1590,14 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
 
   const clouds = [];
   for (let i = 0; i < 7; i++) {
-    const cloud = new THREE.Mesh(new THREE.SphereGeometry(2.2 + (i % 3), 8, 6), new THREE.MeshLambertMaterial({ color: 0xfff6e5 }));
-    cloud.position.set(-18 + i * 9, 16 + (i % 2) * 3, course.zones[2].z0 + 20 + i * 18);
+    const cloud = new THREE.Mesh(new THREE.SphereGeometry(2.2 + (i % 3), 8, 6), new THREE.MeshLambertMaterial({ color: 0xfff6e5, transparent: true, opacity: 0.92 }));
+    cloud.position.set(-18 + i * 9, 28 + (i % 2) * 4, course.zones[2].z0 + 20 + i * 18);
     cloud.scale.y = 0.45;
     cloud.userData.ox = cloud.position.x;
     cloud.userData.oz = cloud.position.z;
+    cloud.userData.skipCam = true;
+    cloud.userData.cloud = true;
+    cloud.userData.cover = 3.2 + (i % 3);
     scene.add(cloud);
     clouds.push(cloud);
   }
@@ -2462,11 +2455,17 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     for (const mat of liquids) mat.uniforms.uTime.value = race.time || 0;
     if (lava && Math.random() < 0.45) burst(lava.position.x + (Math.random() - 0.5) * 8, lava.position.y + 0.4, lava.position.z + (Math.random() - 0.5) * 8, 0xff8a2a, true);
     if (race.kind === "survival" && Math.random() < 0.5) burst(race.player.pos.x + (Math.random() - 0.5) * 6, race.player.pos.y + 1.2, race.player.pos.z + 2, 0xe7f6ff, true);
-    if (race.kind === "crown" && race.crown && race.phase === "race") {
+    if (race.kind === "crown" && race.crown && (race.phase === "race" || race.phase === "countdown")) {
       crownMesh.visible = true;
       crownMesh.position.set(race.crown.x, (race.crown.y || 0) + 2.2 + Math.sin((race.time || 0) * 3) * 0.12, race.crown.z);
       crownMesh.rotation.y = race.time || 0;
-    } else crownMesh.visible = false;
+      goalBeam.visible = true;
+      goalBeam.position.set(race.crown.x, (race.crown.y || 0) + 24, race.crown.z);
+      goalBeam.scale.set(1.35, 1.7, 1.35);
+    } else {
+      crownMesh.visible = false;
+      if (goalBeam.scale.x !== 1) goalBeam.scale.set(1, 1, 1);
+    }
     trimTick = (trimTick + 1) % 2;
     if (starMesh && trimTick === 0) {
       const spots = starMesh.userData.spots || [];
@@ -2773,6 +2772,12 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     updateCamera(race, dt, look);
     peelCamera(race);
     openingHazards(race);
+    clearClouds(race.player);
+    if (race.player) {
+      holdPitch(race.player.pos.x, race.player.pos.y + 1.2, race.player.pos.z);
+      camera.lookAt(race.player.pos.x, race.player.pos.y + 1.2, race.player.pos.z + 4);
+      camera.updateMatrixWorld(true);
+    }
     sky.position.copy(camera.position);
     heavens.position.copy(camera.position);
     planet.rotation.y = (race.time || 0) * 0.08;
@@ -2999,6 +3004,64 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     }
   }
 
+  function holdPitch(lookX, lookY, lookZ) {
+    const cap = cfg.defaultPitch + 0.16;
+    let dx = camera.position.x - lookX;
+    let dz = camera.position.z - lookZ;
+    let horiz = Math.hypot(dx, dz);
+    if (horiz < 0.4) horiz = 0.4;
+    const pitch = Math.atan2(camera.position.y - lookY, horiz);
+    state.lookPitch = pitch;
+    state.pitchCap = cap;
+    if (pitch <= cap) return;
+    const floorY = groundAtSafe(camera.position.x, camera.position.z);
+    const minY = (floorY == null ? lookY : floorY) + 1.35;
+    let ny = lookY + horiz * Math.tan(cap);
+    if (ny < minY) {
+      ny = minY;
+      const need = Math.max(horiz, (ny - lookY) / Math.tan(cap));
+      const scale = need / horiz;
+      camera.position.x = lookX + dx * scale;
+      camera.position.z = lookZ + dz * scale;
+      horiz = need;
+    }
+    camera.position.y = ny;
+    state.lookPitch = Math.atan2(camera.position.y - lookY, Math.hypot(camera.position.x - lookX, camera.position.z - lookZ) || 1);
+  }
+  function segmentNear(ax, ay, az, bx, by, bz, px, py, pz) {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const abz = bz - az;
+    const ab2 = abx * abx + aby * aby + abz * abz || 1;
+    let t = ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / ab2;
+    t = Math.max(0, Math.min(1, t));
+    const x = ax + abx * t;
+    const y = ay + aby * t;
+    const z = az + abz * t;
+    return Math.hypot(px - x, py - y, pz - z);
+  }
+  function clearClouds(player) {
+    state.cloudCover = 0;
+    if (!player) return;
+    const ax = camera.position.x;
+    const ay = camera.position.y;
+    const az = camera.position.z;
+    const bx = player.pos.x;
+    const by = player.pos.y + 1.1;
+    const bz = player.pos.z;
+    for (let i = 0; i < clouds.length; i++) {
+      const cloud = clouds[i];
+      cloud.visible = true;
+      if (cloud.material && cloud.material.opacity != null) cloud.material.opacity = 0.92;
+      const reach = cloud.userData.cover || 4;
+      const nearCam = Math.hypot(cloud.position.x - ax, cloud.position.y - ay, cloud.position.z - az) < reach + 1.4;
+      const onRay = segmentNear(ax, ay, az, bx, by, bz, cloud.position.x, cloud.position.y, cloud.position.z) < reach;
+      if (nearCam || onRay) {
+        cloud.visible = false;
+      }
+    }
+  }
+
   function updateCamera(race, dt, look) {
     const player = race.player;
     state.insideProp = false;
@@ -3006,7 +3069,21 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       const cine = look.cine;
       const player = race.player;
       let shot = null;
-      if (cine.kind === "flyover") shot = flyoverShot(cine.t, cine.dur, cine.focus || player.pos, player.pos);
+      if (cine.kind === "flyover") {
+        let end = null;
+        if (race.kind === "crown" && race.crown) {
+          const c = race.crown;
+          end = {
+            x: c.x + 6,
+            y: (c.y || 0) + 7.2,
+            z: c.z - 11,
+            lx: c.x,
+            ly: (c.y || 0) + 2.4,
+            lz: c.z,
+          };
+        }
+        shot = flyoverShot(cine.t, cine.dur, cine.focus || player.pos, player.pos, end);
+      }
       else if (cine.kind === "launch") shot = launchShot(cine.t, cine.dur, ship.position);
       else if (cine.kind === "collapse") shot = collapseShot(cine.t, cine.dur, player.pos);
       if (shot) {
@@ -3305,7 +3382,11 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     }
     camera.position.y = liftAboveCourse(camera.position);
     camera.position.y = cameraAboveFloor(camera.position.y, cameraFloor(camFloor, state.lastFloor, 0));
-    camera.lookAt(player.pos.x, player.pos.y + 1.7, player.pos.z + Math.cos(state.yaw) * 5);
+    const lookX = player.pos.x;
+    const lookY = player.pos.y + 1.2;
+    const lookZ = player.pos.z + Math.cos(state.yaw) * 5;
+    holdPitch(lookX, lookY, lookZ);
+    camera.lookAt(lookX, lookY, lookZ);
     camera.updateMatrixWorld(true);
     const selfClip = new THREE.Vector4(player.pos.x, player.pos.y + 1.1, player.pos.z, 1);
     selfClip.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
@@ -3320,6 +3401,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       };
       camera.position.set(snap.x, liftAboveCourse(snap), snap.z);
       camera.lookAt(player.pos.x, player.pos.y + 1.3, player.pos.z + Math.cos(state.yaw) * 4);
+      holdPitch(player.pos.x, player.pos.y + 1.2, player.pos.z);
+      camera.lookAt(player.pos.x, player.pos.y + 1.2, player.pos.z + Math.cos(state.yaw) * 4);
       camera.updateMatrixWorld(true);
     }
     fadeBlockers(new THREE.Vector3(headX, headY, headZ));
@@ -3563,6 +3646,9 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         insideProp: !!state.insideProp,
         hazardCover,
         hazardBlocks,
+        lookPitch: state.lookPitch || 0,
+        pitchCap: state.pitchCap || cfg.defaultPitch + 0.16,
+        cloudCover: state.cloudCover || 0,
         draws: frameStats.calls,
         triangles: frameStats.triangles,
       };

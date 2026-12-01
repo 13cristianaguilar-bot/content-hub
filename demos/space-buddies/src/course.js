@@ -6,7 +6,7 @@ const GROUND = {
   meadow: { top: [0.306, 0.788, 0.416], side: [0.220, 0.557, 0.286] },
   canyon: { top: [1, 0.878, 0.690], side: [0.780, 0.373, 0.196], path: [1, 0.878, 0.690] },
   sky: { top: [1, 1, 1], side: [0.788, 0.839, 1], path: [1, 0.824, 0.247] },
-  ice: { top: [0.780, 0.925, 1], side: [0.420, 0.730, 0.920] },
+  ice: { top: [0.902, 0.973, 1], side: [0.561, 0.827, 0.961], path: [1, 1, 1] },
   climb: { top: [0.640, 0.520, 0.820], side: [0.400, 0.310, 0.580] },
   ship: { top: [0.420, 0.440, 0.720], side: [0.240, 0.250, 0.460] },
 };
@@ -282,7 +282,19 @@ export function createCourse(cfg) {
     const idx = makeChunk(chunks, zone, z - rz, z + rz, discGeometry(x, y, z, rx, rz, zone));
     const pad = { x, y, z, rx, rz, zone, chunk: idx, conveyX: extra && extra.conveyX };
     floors.push(pad);
-    if (extra && extra.fragile) chunks[idx].fragile = true;
+    if (extra && extra.fragile) {
+      chunks[idx].fragile = true;
+      const colors = chunks[idx].colors;
+      const positions = chunks[idx].positions;
+      if (colors && positions) {
+        for (let v = 0; v < colors.length; v += 3) {
+          if (positions[v + 1] < y - 0.2) continue;
+          colors[v] = 0.239;
+          colors[v + 1] = 0.420;
+          colors[v + 2] = 1;
+        }
+      }
+    }
     return pad;
   }
 

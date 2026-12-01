@@ -384,6 +384,8 @@ function applyRound() {
     r.lastSafe = { x: r.pos.x, y: r.pos.y, z: r.pos.z };
     r.firmSafe = { x: r.pos.x, y: r.pos.y, z: r.pos.z };
     r.cp = 0;
+    const cps = course.checkpoints || [];
+    while (r.cp < cps.length - 1 && cps[r.cp + 1].z <= startZ + 2) r.cp++;
     r.voidTries = 0;
     r.respawnAt = null;
     r.rescue = 0;
@@ -404,6 +406,7 @@ function applyRound() {
   roundTitle.textContent = p.name;
   roundSub.textContent = p.sub;
   roundEl.hidden = false;
+  if (toastEl) toastEl.hidden = true;
   const roundBanner = roundEl.querySelector(".sb-banner");
   if (window.SBUI && roundBanner) SBUI.slam(roundBanner);
   setTimeout(() => { roundEl.hidden = true; }, 1400);
@@ -734,8 +737,18 @@ document.getElementById("pause-menu-btn").addEventListener("pointerdown", (e) =>
   e.preventDefault();
   goMenu();
 });
+let resultArm = 0;
+function resultReady() {
+  return performance.now() >= resultArm;
+}
+resultEl.addEventListener("pointerdown", (e) => {
+  if (resultReady()) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 menuBtn.addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  if (!resultReady()) return;
   goMenu();
 });
 function commitNextRound() {
@@ -752,13 +765,14 @@ function commitNextRound() {
 nextRoundBtn.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   e.stopPropagation();
-  if (cine) return;
+  if (!resultReady() || cine) return;
   resultEl.hidden = true;
   playCine("collapse", commitNextRound);
 });
 nextPlanetBtn.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   e.stopPropagation();
+  if (!resultReady()) return;
   resultEl.hidden = true;
   planetSub.textContent = "Planet " + (planet + 1) + ". The sky changes. The ship is waiting.";
   paintMap(planet + 1);
@@ -802,6 +816,7 @@ function goMenu() {
 
 againBtn.addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  if (!resultReady()) return;
   audio.unlock();
   if (planet >= 3 && race && race.result === "escaped") {
     planet = 1;
@@ -1032,7 +1047,9 @@ function updateHud(dt) {
     shownResult = true;
     const kind = race.result;
     resultEl.hidden = false;
-    resultEl.classList.add("show");
+    resultEl.classList.add("show", "arming");
+    resultArm = performance.now() + 800;
+    setTimeout(() => resultEl.classList.remove("arming"), 800);
     resultEl.classList.toggle("miss", kind === "missed" || kind === "out");
     resultEl.classList.toggle("win", kind === "qualified" || kind === "escaped");
     resultKicker.textContent = "PLANET " + planet + " · " + currentPlan().name;
@@ -1226,20 +1243,32 @@ function hapticFeel(e) {
   else if (e.t === "qualify" && e.id === 0) window.SBUI.haptic("success");
   else if (e.t === "eliminated") window.SBUI.haptic("fail");
   else if (e.t === "go") window.SBUI.haptic("medium");
+  else if (e.t === "crowngrab" && e.id === 0) window.SBUI.haptic("success");
+  else if (e.t === "crownlost" && e.id === 0) window.SBUI.haptic("medium");
   else if (e.t === "fall" && e.id === 0) window.SBUI.haptic("medium");
 }
 
+const botBumpTimes = [];
 function handleEvents() {
   let cracked = false;
   const launchNow = race.events.some((e) => e.t === "launch");
   for (const e of race.events) {
-    const cue = cueFor(e);
+    let cue = cueFor(e);
     let gain = 1;
     let skip = e.t === "crack" || e.t === "drop" || (playerOnlyCue(e) && e.id !== 0) || (e.t === "land" && !(e.impact > 3));
     if (e.t === "bump" && e.id !== 0 && e.x != null && race.player) {
       const dist = Math.hypot(e.x - race.player.pos.x, e.z - race.player.pos.z);
       if (dist > 20) skip = true;
       else gain = Math.max(0.18, 1 - dist / 20);
+      const now = performance.now();
+      while (botBumpTimes.length && now - botBumpTimes[0] > 1000) botBumpTimes.shift();
+      race.botBumpEvents = (race.botBumpEvents || 0) + 1;
+      if (botBumpTimes.length >= 3) skip = true;
+      else if (!skip) {
+        botBumpTimes.push(now);
+        cue = "hitSoft";
+        race.botBumpPlays = (race.botBumpPlays || 0) + 1;
+      }
     }
     if (e.t === "launch") {
       skip = true;
@@ -1427,6 +1456,15 @@ function frame(now) {
   if (steps > clock.stepsMax) clock.stepsMax = steps;
   crackMute = Math.max(0, crackMute - dt);
   handleEvents();
+  if (race.kind === "crown" && race.crown && race.crown.holder === 0 && race.phase === "race") {
+    race.crownTick = (race.crownTick || 0) + dt;
+    if (race.crownTick >= 0.5) {
+      race.crownTick = 0;
+      const need = race.crown.need || 4.6;
+      const fill = Math.max(0, Math.min(1, (race.player.crownT || 0) / need));
+      audio.play("crownTick", 0.2, 1, 1 + fill * 0.5);
+    }
+  } else if (race) race.crownTick = 0;
   audio.syncPhase(race.phase);
   const dist = race.player.pos.z - race.collapseZ;
   const rumble = race.phase === "race" ? Math.max(0, Math.min(1, 1 - dist / 36)) : (race.phase === "launch" ? 0.4 : 0);

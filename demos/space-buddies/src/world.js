@@ -40,6 +40,8 @@ const MODELS = {
   geyser: "assets/models/hazard_geyser.glb",
   sweeper: "assets/models/obstacle_sweeper.glb",
   pendulum: "assets/models/obstacle_pendulum_hammer.glb",
+  crownPickup: "assets/models/crown_pickup.glb",
+  crownPad: "assets/models/crown_arena_pad.glb",
 };
 
 const TOON_MAP = makeToonTexture();
@@ -763,7 +765,17 @@ export async function createWorld(canvas, course, cfg, onProgress) {
   const terrainMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_MAP, side: THREE.DoubleSide });
   terrainMat.customProgramCacheKey = () => "sb-crust";
   terrainMat.onBeforeCompile = (shader) => plasticShader(shader, {});
-  const floorMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_MAP, side: THREE.DoubleSide });
+  const floorRamp = document.createElement("canvas");
+  floorRamp.width = 3;
+  floorRamp.height = 1;
+  const floorPen = floorRamp.getContext("2d");
+  floorPen.fillStyle = "#ffffff";
+  floorPen.fillRect(0, 0, 3, 1);
+  const floorToon = new THREE.CanvasTexture(floorRamp);
+  floorToon.magFilter = THREE.NearestFilter;
+  floorToon.minFilter = THREE.NearestFilter;
+  floorToon.generateMipmaps = false;
+  const floorMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: floorToon, side: THREE.DoubleSide });
   floorMat.customProgramCacheKey = () => "sb-floor";
   const nightFloor = { value: 0 };
   floorMat.onBeforeCompile = (shader) => {
@@ -771,7 +783,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
     shader.uniforms.uNight = nightFloor;
     shader.fragmentShader = "uniform float uNight;\n" + shader.fragmentShader.replace(
       "outgoingLight = lit;",
-      "outgoingLight = mix(lit, vec3(0.32, 0.34, 0.58) * (0.72 + 0.4 * up), uNight);"
+      "float whiteness = smoothstep(0.96, 1.0, min(base.r, min(base.g, base.b)));\noutgoingLight = mix(lit, lit * vec3(0.82, 0.84, 1.12), uNight) * mix(1.35, 2.55, whiteness);"
     );
   };
   const crackMat = new THREE.MeshToonMaterial({
@@ -806,7 +818,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
     meadow: [0.16, 0.62, 0.32],
     canyon: [0.72, 0.24, 0.16],
     sky: [0.72, 0.36, 0.7],
-    ice: [0.16, 0.55, 0.95],
+    ice: [0.56, 0.83, 0.96],
     climb: [0.9, 0.42, 0.1],
     ship: [0.9, 0.55, 0.18],
   };
@@ -1331,12 +1343,39 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
   }
 
   let trimTick = 0;
-  const crownMesh = new THREE.Mesh(
-    new THREE.ConeGeometry(0.28, 0.36, 5),
-    new THREE.MeshBasicMaterial({ color: 0xffd23f })
-  );
+  let crownGlow = null;
+  let crownMixer = null;
+  let crownGrab = null;
+  let crownIdle = null;
+  let crownHost = -2;
+  const crownMesh = new THREE.Group();
+  if (gltfs.crownPickup) {
+    const model = gltfs.crownPickup.scene.clone(true);
+    model.traverse((obj) => {
+      if (obj.name === "CrownGlowRing") crownGlow = obj;
+      if (obj.isMesh) obj.castShadow = false;
+    });
+    crownMesh.add(model);
+    crownMixer = new THREE.AnimationMixer(model);
+    const clips = gltfs.crownPickup.animations || [];
+    const idle = clips.find((clip) => clip.name === "idle");
+    const grab = clips.find((clip) => clip.name === "grab");
+    if (idle) {
+      crownIdle = crownMixer.clipAction(idle);
+      crownIdle.setLoop(THREE.LoopRepeat, Infinity);
+      crownIdle.play();
+    }
+    if (grab) {
+      crownGrab = crownMixer.clipAction(grab);
+      crownGrab.setLoop(THREE.LoopOnce, 1);
+      crownGrab.clampWhenFinished = true;
+    }
+  } else {
+    crownMesh.add(new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.36, 5), new THREE.MeshBasicMaterial({ color: 0xffd23f })));
+  }
   crownMesh.visible = false;
   scene.add(crownMesh);
+  let crownPadPlaced = false;
   const toyColors = {
     meadow: [0xfff6e5, 0x7dffc4, 0xffe56a],
     canyon: [0xffe0b0, 0xffb877, 0xe07a4a],
@@ -1509,7 +1548,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       if (node.isSkinnedMesh && node.skeleton) shell.bind(node.skeleton, node.bindMatrix);
       shell.userData.hull = true;
       shell.castShadow = false;
-      shell.frustumCulled = false;
+      shell.frustumCulled = true;
       node.add(shell);
     });
   }
@@ -1770,7 +1809,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       if (!obj.isMesh || !obj.material) return;
       const src = Array.isArray(obj.material) ? obj.material[0] : obj.material;
       obj.material = buddyMat(src, colorHex);
-      obj.frustumCulled = false;
+      obj.frustumCulled = true;
       obj.castShadow = true;
       obj.receiveShadow = true;
     });
@@ -1866,7 +1905,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       obj.castShadow = lightTier > 0;
       obj.receiveShadow = true;
     });
-    visuals.push({ group, model, mixer, actions, hasClips, shadow, tag, current: "Idle", docked: false, accessories, pick, dusted: false, starred: false, mixAcc: 0, wasAir: false, landUntil: 0, antennas, lids, splashed: false });
+    visuals.push({ group, model, mixer, actions, hasClips, shadow, tag, head: headBone, current: "Idle", docked: false, accessories, pick, dusted: false, starred: false, mixAcc: 0, wasAir: false, landUntil: 0, antennas, lids, splashed: false });
   }
 
   let podiumRenderer = null;
@@ -2337,6 +2376,13 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     for (const chunk of course.chunks) {
       const mesh = chunk.mesh;
       if (!mesh) continue;
+      const far = (scene.fog && scene.fog.far) || 140;
+      const camZ = camera.position.z;
+      if (chunk.z0 > camZ + far + 12 || chunk.z1 < camZ - 48) {
+        mesh.visible = false;
+        if (chunk.tile) chunk.tile.visible = false;
+        continue;
+      }
       if (collapsing) chunk.fallY = -collapseDrop * (chunk.z1 < race.player.pos.z - 6 ? 1 : 0.55);
       if (chunk.state === "gone") {
         mesh.visible = false;
@@ -2596,19 +2642,39 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     if (race.kind === "crown" && race.crown && (race.phase === "race" || race.phase === "countdown")) {
       const c = race.crown;
       const held = c.holder != null && c.holder >= 0;
-      const bob = held ? 0 : Math.sin((race.time || 0) * 3) * 0.12;
+      if (!crownPadPlaced && gltfs.crownPad && c.homeX != null) {
+        crownPadPlaced = true;
+        const pad = gltfs.crownPad.scene.clone(true);
+        pad.position.set(c.homeX, c.homeY || 0, c.homeZ);
+        pad.traverse((obj) => { if (obj.isMesh) obj.castShadow = false; });
+        scene.add(pad);
+      }
       crownMesh.visible = true;
-      crownMesh.scale.setScalar(held ? 1.6 : 3.2);
-      crownMesh.position.set(c.x, (c.y || 0) + (held ? 0.55 : 1.35) + bob, c.z);
-      crownMesh.rotation.y = race.time || 0;
+      crownBeam.visible = false;
+      crownCore.visible = false;
       goalBeam.visible = false;
-      const beamX = c.homeX == null ? c.x : c.homeX;
-      const beamZ = c.homeZ == null ? c.z : c.homeZ;
-      const beamY = (c.homeY == null ? c.y : c.homeY || 0) + 22;
-      crownBeam.visible = true;
-      crownCore.visible = true;
-      crownBeam.position.set(beamX, beamY, beamZ);
-      crownCore.position.set(beamX, beamY, beamZ);
+      const host = held ? visuals.find((v, i) => race.racers[i] && race.racers[i].id === c.holder && v.head) : null;
+      if (host && host.head) {
+        if (crownMesh.parent !== host.head) host.head.add(crownMesh);
+        crownMesh.position.set(0, 0.42, 0);
+        crownMesh.rotation.set(0, 0, 0);
+        crownMesh.scale.setScalar(1.15);
+        if (crownGlow) crownGlow.visible = false;
+      } else {
+        if (crownMesh.parent !== scene) scene.add(crownMesh);
+        const bob = Math.sin((race.time || 0) * 3) * 0.12;
+        crownMesh.position.set(c.x, (c.py != null ? c.py : c.y || 0) + bob, c.z);
+        crownMesh.rotation.set(0, race.time || 0, 0);
+        crownMesh.scale.setScalar(1);
+        if (crownGlow) crownGlow.visible = true;
+      }
+      if (crownMixer) crownMixer.update(dt);
+      if (held && crownHost !== c.holder && crownGrab && crownIdle) {
+        crownIdle.stop();
+        crownGrab.reset().play();
+      }
+      if (!held && crownHost >= 0 && crownIdle) crownIdle.reset().play();
+      crownHost = held ? c.holder : -1;
     } else {
       crownMesh.visible = false;
       crownBeam.visible = false;
@@ -2681,6 +2747,14 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       const r = race.racers[i];
       const v = visuals[i];
       const dist = i === 0 ? 0 : Math.hypot(r.pos.x - race.player.pos.x, r.pos.z - race.player.pos.z);
+      if (!v.parts) {
+        v.parts = [];
+        v.group.traverse((obj) => { if (obj.isMesh) v.parts.push(obj); });
+      }
+      for (const obj of v.parts) {
+        if (obj.userData.hull) obj.visible = dist < 22;
+        else obj.castShadow = lightTier > 0 && dist < 28;
+      }
       v.mixAcc += dt;
       const budget = dist < 16 ? 0 : dist < 36 ? 0.1 : 0.2;
       if (v.mixAcc >= budget) {

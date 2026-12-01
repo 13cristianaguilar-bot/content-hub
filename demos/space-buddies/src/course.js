@@ -514,10 +514,10 @@ export function createCourse(cfg) {
     { id: 4, kind: "seesaw", zone: "canyon", originX: 11, originZ: zz(156), x: 11, z: zz(156), prevX: 11, prevZ: zz(156), y: 0.85, originY: 0.85, amp: 0, speed: 0, phase: 0, radius: 3.3, axis: "seesaw", tilt: 0, face: 0 },
   ];
   const spinners = [
-    { ...at(36, -8, 0.15), len: 3.6, angle: rnd() * 3, spin: 1.5 },
-    { ...at(148, -8, 0.4), len: 3.2, angle: rnd() * 2, spin: -1.35 },
-    { ...at(210, 0, 5.7), len: 2.8, angle: 0.4, spin: 1.6 },
-    { ...at(312, 4, 3.1), len: 3.1, angle: 1, spin: -1.4 },
+    { ...at(36, -8, 0.15), len: 3.6, angle: Math.PI / 2, spin: 1.5 },
+    { ...at(148, -8, 0.4), len: 3.2, angle: Math.PI / 2, spin: -1.35 },
+    { ...at(210, 0, 5.7), len: 2.8, angle: Math.PI / 2, spin: 1.6 },
+    { ...at(312, 4, 3.1), len: 3.1, angle: Math.PI / 2, spin: -1.4 },
   ];
   const geysers = [at(104, 3, 0.4), at(118, -2, 0.2)].map((p, i) => ({ ...p, period: 2.6 + i * 0.35, t: rnd() * 2, hot: false, wasHot: false, warn: false, radius: 1.35 }));
   const sweepers = [

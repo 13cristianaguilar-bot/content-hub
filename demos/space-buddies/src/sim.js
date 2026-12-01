@@ -855,6 +855,7 @@ function legacyRespawn(race, r) {
   const fellFar = race.collapseZ != null && r.pos.z > race.collapseZ + 12;
   const illegal = !diveHold && (!spot || !groundAt(race.course, spot.x, spot.z) || (fellFar && spot.z < race.collapseZ + 4));
   if (illegal) spot = legacyNearestAhead(race, r.pos.x, r.pos.z);
+  if (!spot || !groundAt(race.course, spot.x, spot.z)) spot = crownStand(race, r);
   if (!spot) return;
   r.pos.x = spot.x;
   r.pos.y = spot.y + 0.2;
@@ -892,6 +893,25 @@ function legacyRespawn(race, r) {
 }
 
 
+function crownStand(race, r) {
+  if (race.kind !== "crown" || !race.crown) return null;
+  const c = race.crown;
+  const hx = c.homeX != null ? c.homeX : c.x;
+  const hz = c.homeZ != null ? c.homeZ : c.z;
+  if (hx == null || hz == null) return null;
+  const ang = ((r.id || 0) + 1) * 1.17;
+  const tries = [
+    { x: hx + Math.cos(ang) * 3.2, z: hz + Math.sin(ang) * 3.2 },
+    { x: hx, z: hz + 2.4 },
+    { x: hx, z: hz },
+  ];
+  for (const t of tries) {
+    const foot = groundAt(race.course, t.x, t.z);
+    if (foot && !foot.fragile && foot.state !== "falling" && foot.state !== "gone") return { x: t.x, y: foot.y, z: t.z };
+  }
+  return null;
+}
+
 function doRespawn(race, r) {
   if (race.crown && race.crown.holder === r.id) dropCrown(race, r.lastSafe || { x: r.pos.x, y: r.pos.y, z: r.pos.z });
   if (!r.isPlayer) return legacyRespawn(race, r);
@@ -923,6 +943,7 @@ function doRespawn(race, r) {
     else spot = nearer;
     if (!spot) spot = findRespawnTile(race, r);
     if (!spot) spot = nearestSolid(race, fallX, fallZ);
+    if (!spot) spot = crownStand(race, r);
     if (!spot) return;
     if (spot.z > fallZ + 0.25) {
       const back = behindFall(race, fallX, fallZ);
@@ -949,6 +970,7 @@ function doRespawn(race, r) {
   const illegal = !diveHold && (!spot || !groundAt(race.course, spot.x, spot.z) || aheadSkip || (fellFar && spot.z < race.collapseZ + 4));
   if (illegal) spot = behindFall(race, fallX, fallZ) || firstAhead(race, fallX, fallZ);
   if (spot && !groundAt(race.course, spot.x, spot.z)) spot = behindFall(race, fallX, fallZ) || firstAhead(race, fallX, fallZ);
+  if (!spot || !groundAt(race.course, spot.x, spot.z)) spot = crownStand(race, r);
   if (!spot || !groundAt(race.course, spot.x, spot.z)) return;
   r.pos.x = spot.x;
   r.pos.y = spot.y + 0.2;
@@ -2009,11 +2031,17 @@ function hazards(race, dt) {
     pdl.bobY = pdl.y - Math.cos(ang) * pdl.len;
     pdl.bobZ = pdl.z;
     const swing = Math.cos(race.time * pdl.speed + pdl.phase);
+    let crowded = false;
+    for (const r of race.racers) {
+      if (r.seated || r.eliminated) continue;
+      const d = Math.hypot(r.pos.x - pdl.bobX, r.pos.z - pdl.bobZ);
+      if (d < pdl.radius + 2.4 && Math.abs(r.pos.y + 0.7 - pdl.bobY) < 2.2) crowded = true;
+    }
+    if (!crowded) pdl.armedAt = null;
     for (const r of race.racers) {
       if (r.seated || r.invuln > 0) continue;
       const d = Math.hypot(r.pos.x - pdl.bobX, r.pos.z - pdl.bobZ);
       if (d < pdl.radius + 2.4 && Math.abs(r.pos.y + 0.7 - pdl.bobY) < 2.2) armHazard(race, r, pdl);
-      else if (pdl.armedAt != null && d > pdl.radius + 3) pdl.armedAt = null;
       if (d < pdl.radius + 0.85 && Math.abs(r.pos.y + 0.7 - pdl.bobY) < 1.35) {
         if (pdl.armedAt == null || race.time - pdl.armedAt < TELEGRAPH) continue;
         knock(race, r, swing * 9, 2, 3);
@@ -2136,16 +2164,28 @@ function movePlatforms(race, dt) {
   }
 }
 
+function crownArenaChunk(race, chunk) {
+  if (race.kind !== "crown" || !race.crown || chunk.gap) return false;
+  const hz = race.crown.homeZ != null ? race.crown.homeZ : race.crown.z;
+  if (hz == null) return false;
+  const rad = 18;
+  return chunk.z1 > hz - rad && chunk.z0 < hz + rad;
+}
+
 function updateCollapse(race, dt) {
   const cfg = race.cfg;
   if (race.time < cfg.collapseDelay) return;
-  const stop = race.collapseStop != null ? race.collapseStop : race.course.ship.z - 18;
+  let stop = race.collapseStop != null ? race.collapseStop : race.course.ship.z - 18;
+  if (race.kind === "crown" && race.crown) {
+    const hz = race.crown.homeZ != null ? race.crown.homeZ : race.crown.z;
+    if (hz != null) stop = Math.min(stop, hz - 19);
+  }
   const hurry = race.roundSeconds ? 1 : 1 + Math.min(2.4, (race.time || 0) / 45);
   race.collapseZ += race.collapseSpeed * hurry * dt;
   if (race.collapseZ > stop) race.collapseZ = stop;
   race.lavaY = cfg.lavaStartY + race.time * cfg.lavaRisePerSec;
   for (const chunk of race.course.chunks) {
-    if (chunk.zone === "ship" || chunk.gap) continue;
+    if (chunk.zone === "ship" || chunk.gap || crownArenaChunk(race, chunk)) continue;
     if (chunk.state === "solid") {
       const passed = race.kind === "survival" ? race.collapseZ > chunk.z1 - 1 : race.collapseZ > chunk.z0;
       if (passed) {

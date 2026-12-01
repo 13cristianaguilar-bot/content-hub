@@ -1251,11 +1251,11 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
   const crownBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.4, 3.6, 78, 12, 1, true),
+    new THREE.CylinderGeometry(0.42, 0.7, 34, 12, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xfff15a, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
   const crownCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.7, 0.9, 78, 8, 1, true),
+    new THREE.CylinderGeometry(0.16, 0.22, 34, 8, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
   crownBeam.userData.skipCam = true;
@@ -1480,7 +1480,10 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     hazardPlanet = n || 1;
     hazardMix = mix || "";
     const sweepOn = hazardPlanet === 1 && hazardMix !== "rollers";
-    bumperMeshes.forEach((mesh) => { mesh.visible = sweepOn; });
+    bumperMeshes.forEach((mesh, i) => {
+      const bumper = course.bumpers[i];
+      mesh.visible = bumper && bumper.arena ? false : sweepOn;
+    });
     sweepMeshes.forEach((mesh, i) => { mesh.visible = sweepOn || !!(course.sweepers[i] && course.sweepers[i].gateBar); });
     rollerMeshes.forEach((mesh) => { mesh.visible = hazardMix === "rollers" || hazardPlanet !== 1; });
   }
@@ -1881,8 +1884,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     podiumRenderer.outputColorSpace = THREE.SRGBColorSpace;
     podiumScene = new THREE.Scene();
     podiumCam = new THREE.PerspectiveCamera(32, 320 / 190, 0.1, 40);
-    podiumCam.position.set(0, 1.35, 5.05);
-    podiumCam.lookAt(0, 0.62, 0);
+    podiumCam.position.set(0, 1.45, 7.6);
+    podiumCam.lookAt(0, 0.28, 0);
     podiumScene.add(new THREE.HemisphereLight(0x9fd4ff, 0xffc48a, 0.6));
     const podiumKey = new THREE.DirectionalLight(0xfff0c2, 1.1);
     podiumKey.position.set(-2.5, 5, 3);
@@ -1900,6 +1903,10 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       const third = podiumRoot.getObjectByName("Podium3");
       if (second) second.position.x = 1.3;
       if (third) third.position.x = -1.3;
+      podiumRoot.traverse((obj) => {
+        if (!obj.isMesh || !obj.parent) return;
+        if (obj.parent.name === "Podium2" || obj.parent.name === "Podium3") obj.scale.x *= -1;
+      });
       podiumRoot.userData.rise = 2;
       podiumScene.add(podiumRoot);
     }
@@ -1924,7 +1931,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       const group = new THREE.Group();
       model.rotation.y = Math.PI;
       group.add(model);
-      group.position.y = step.h;
+      group.position.y = anchor ? Math.max(0.05, step.h - 0.42) : step.h;
       group.visible = false;
       if (anchor) anchor.add(group);
       else {
@@ -2500,8 +2507,9 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     }
     for (let i = 0; i < bumperMeshes.length; i++) {
       const mesh = bumperMeshes[i];
-      mesh.visible = (race.planetN || hazardPlanet) === 1;
       const bumper = course.bumpers[i];
+      const arenaOn = !!(bumper && bumper.arena && race.kind === "crown");
+      mesh.visible = arenaOn || ((race.planetN || hazardPlanet) === 1 && !(bumper && bumper.arena));
       const action = mesh.userData.action;
       if (mesh.userData.mixer) mesh.userData.mixer.update(dt);
       if (!action || !bumper) continue;
@@ -2586,15 +2594,21 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     if (lava && Math.random() < 0.45) burst(lava.position.x + (Math.random() - 0.5) * 8, lava.position.y + 0.4, lava.position.z + (Math.random() - 0.5) * 8, 0xff8a2a, true);
     if (race.kind === "survival" && Math.random() < 0.5) burst(race.player.pos.x + (Math.random() - 0.5) * 6, race.player.pos.y + 1.2, race.player.pos.z + 2, 0xe7f6ff, true);
     if (race.kind === "crown" && race.crown && (race.phase === "race" || race.phase === "countdown")) {
+      const c = race.crown;
+      const held = c.holder != null && c.holder >= 0;
+      const bob = held ? 0 : Math.sin((race.time || 0) * 3) * 0.12;
       crownMesh.visible = true;
-      crownMesh.position.set(race.crown.x, (race.crown.y || 0) + 2.2 + Math.sin((race.time || 0) * 3) * 0.12, race.crown.z);
+      crownMesh.scale.setScalar(held ? 1.6 : 3.2);
+      crownMesh.position.set(c.x, (c.y || 0) + (held ? 0.55 : 1.35) + bob, c.z);
       crownMesh.rotation.y = race.time || 0;
       goalBeam.visible = false;
-      const beamY = (race.crown.y || 0) + 39;
+      const beamX = c.homeX == null ? c.x : c.homeX;
+      const beamZ = c.homeZ == null ? c.z : c.homeZ;
+      const beamY = (c.homeY == null ? c.y : c.homeY || 0) + 22;
       crownBeam.visible = true;
       crownCore.visible = true;
-      crownBeam.position.set(race.crown.x, beamY, race.crown.z);
-      crownCore.position.set(race.crown.x, beamY, race.crown.z);
+      crownBeam.position.set(beamX, beamY, beamZ);
+      crownCore.position.set(beamX, beamY, beamZ);
     } else {
       crownMesh.visible = false;
       crownBeam.visible = false;
@@ -3148,8 +3162,107 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     }
     return lead || player;
   }
+  function reduceMotion() {
+    if (state.reduceShake) return true;
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (err) { return false; }
+  }
+  function goalPoint(race, player) {
+    if (race.kind === "crown" && race.crown) {
+      const c = race.crown;
+      return { x: c.homeX == null ? c.x : c.homeX, y: c.homeY == null ? (c.y || 0) : c.homeY, z: c.homeZ == null ? c.z : c.homeZ };
+    }
+    if (race.gate) return { x: race.gate.x || 0, y: race.gate.y || player.pos.y, z: race.gate.z };
+    if (race.shipRound && race.course && race.course.ship) {
+      const s = race.course.ship;
+      return { x: s.x, y: s.y, z: s.z };
+    }
+    if (race.survival) return { x: race.survival.homeX || 0, y: race.survival.y || player.pos.y, z: (race.survival.homeZ || player.pos.z) + (race.survival.homeR || 6) };
+    return { x: player.pos.x, y: player.pos.y, z: player.pos.z + 24 };
+  }
+  function escapeWalls(player) {
+    const meshes = slopeList();
+    const point = new THREE.Vector3();
+    for (let n = 0; n < 5; n++) {
+      point.set(camera.position.x, camera.position.y, camera.position.z);
+      let trapped = false;
+      for (let i = 0; i < meshes.length; i++) {
+        const obj = meshes[i];
+        if (!obj.visible || !obj.isMesh || !obj.geometry) continue;
+        let node = obj;
+        let skip = false;
+        while (node) {
+          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow)) { skip = true; break; }
+          node = node.parent;
+        }
+        if (skip) continue;
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        try {
+          obj.updateWorldMatrix(true, false);
+          lensBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+        } catch (err) { continue; }
+        if (!lensBox.containsPoint(point)) continue;
+        trapped = true;
+        break;
+      }
+      if (!trapped) break;
+      camera.position.y += 1.15;
+      camera.position.z -= 1.35;
+    }
+    camera.lookAt(player.pos.x, player.pos.y + 1.15, player.pos.z + 4);
+    camera.updateMatrixWorld(true);
+    clearSlope(player);
+    state.camBlocked = false;
+    camDir.set(player.pos.x - camera.position.x, player.pos.y + 1.1 - camera.position.y, player.pos.z - camera.position.z);
+    const dist = camDir.length();
+    if (dist > 0.5) {
+      camDir.multiplyScalar(1 / dist);
+      camRay.set(camera.position, camDir);
+      camRay.far = Math.max(0.3, dist - 0.9);
+      const skipHit = (obj) => {
+        let node = obj;
+        while (node) {
+          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow)) return true;
+          node = node.parent;
+        }
+        return false;
+      };
+      let hits = [];
+      try { hits = camRay.intersectObjects(slopeList(), false); } catch (err) { hits = []; }
+      hits = hits.filter((hit) => hit.object && !skipHit(hit.object));
+      if (hits.length) {
+        const seen = new Set();
+        for (let i = 0; i < hits.length && i < 6; i++) hideSlopeMesh(hits[i].object, seen);
+        try { hits = camRay.intersectObjects(slopeList(), false).filter((hit) => hit.object && !skipHit(hit.object)); } catch (err) { hits = []; }
+      }
+      state.camBlocked = hits.length > 0;
+    }
+  }
   function frameBuddy(player, race) {
     state.followId = player && player.id;
+    if (player && race && race.phase === "countdown" && !reduceMotion()) {
+      const sweep = 2.6;
+      const k = Math.max(0, Math.min(1, (race.countClock || 0) / sweep));
+      if (k < 1) {
+        const ease = k * k * (3 - 2 * k);
+        const goal = goalPoint(race, player);
+        const back = state.portrait ? (cfg.camDistPortrait || 8.6) : (cfg.camDist || 9.2);
+        const settleY = player.pos.y + 1.15 + Math.tan(cfg.defaultPitch) * back;
+        const from = { x: goal.x + 1.6, y: (goal.y || player.pos.y) + 6.4, z: goal.z + 11 };
+        const to = { x: player.pos.x, y: settleY, z: player.pos.z - back };
+        camera.position.set(from.x + (to.x - from.x) * ease, from.y + (to.y - from.y) * ease, from.z + (to.z - from.z) * ease);
+        const lx = goal.x + (player.pos.x - goal.x) * ease;
+        const ly = (goal.y || 0) + 1.3 + (player.pos.y + 1.15 - ((goal.y || 0) + 1.3)) * ease;
+        const lz = goal.z + (player.pos.z - goal.z) * ease;
+        camera.lookAt(lx, ly, lz);
+        camera.updateMatrixWorld(true);
+        state.yaw = 0;
+        state.camBack = back;
+        state.lookPitch = cfg.defaultPitch;
+        state.pitchCap = cfg.defaultPitch + 0.16;
+        escapeWalls(player);
+        return;
+      }
+    }
     const lookX = player.pos.x;
     const lookY = player.pos.y + 1.15;
     const lookZ = player.pos.z;
@@ -3196,6 +3309,12 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     state.pitchCap = cap;
     state.camBack = horiz;
     clearSlope(player);
+    const opening = race && (race.phase === "countdown" || (race.time || 0) < 5);
+    if (opening) {
+      state.yaw = 0;
+      escapeWalls(player);
+      state.pitchCap = cap;
+    }
   }
   let slopeMeshes = null;
   function slopeList() {

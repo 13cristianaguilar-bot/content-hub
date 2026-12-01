@@ -91,8 +91,28 @@ export function botWish(race, mode) {
     tx = race.gate.x;
     tz = race.gate.z + 1.2;
   } else if (race.kind === "crown" && race.crown) {
-    tx = race.crown.x;
-    tz = race.crown.z;
+    const c = race.crown;
+    const hx = c.homeX == null ? c.x : c.homeX;
+    const hz = c.homeZ == null ? c.z : c.homeZ;
+    const holder = c.holder >= 0 ? race.racers.find((r) => r.id === c.holder && !r.eliminated && !r.qualified) : null;
+    if (holder && holder !== p) {
+      tx = holder.pos.x;
+      tz = holder.pos.z;
+    } else if (holder === p) {
+      const arena = c.arena || 14;
+      const ox = p.pos.x - hx;
+      const oz = p.pos.z - hz;
+      if (Math.hypot(ox, oz) > arena * 0.55) {
+        tx = hx;
+        tz = hz;
+      } else {
+        tx = p.pos.x + Math.cos((race.time || 0) * 0.8) * 4;
+        tz = p.pos.z + Math.sin((race.time || 0) * 0.6) * 4;
+      }
+    } else {
+      tx = c.px == null ? c.x : c.px;
+      tz = c.pz == null ? c.z : c.pz;
+    }
   } else if (race.kind === "survival" && race.survival) {
     const s = race.survival;
     tx = s.homeX == null ? s.x : s.homeX;
@@ -142,12 +162,22 @@ export function botWish(race, mode) {
   const shelf = groundAt(race.course, p.pos.x, p.pos.z + 1.15);
   const grab = !!(shelf && shelf.y > p.pos.y + 1.35 && shelf.y < p.pos.y + 2.15);
   const jump = !boarding && !gateDive && (gapJump || !!(point.gap) || rise > 0.55 || !!(obs && obs.kind !== "bar") || stalled);
+  let crownGrab = false;
+  let crownDive = false;
+  if (race.kind === "crown" && race.crown && race.crown.holder >= 0 && race.crown.holder !== p.id) {
+    const holder = race.racers.find((r) => r.id === race.crown.holder);
+    if (holder) {
+      const cd = Math.hypot(holder.pos.x - p.pos.x, holder.pos.z - p.pos.z);
+      if (cd < 2.3) crownGrab = true;
+      if (cd < 3.5 && cd > 1.1) crownDive = true;
+    }
+  }
   return {
     x: wish.x,
     z: wish.z,
     jump,
-    dive: gateDive || diveGap || !!(obs && obs.kind === "bar"),
-    grab,
+    dive: gateDive || diveGap || crownDive || !!(obs && obs.kind === "bar"),
+    grab: grab || crownGrab,
     holdJump: false,
   };
 }

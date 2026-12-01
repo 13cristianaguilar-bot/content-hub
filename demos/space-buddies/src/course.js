@@ -347,16 +347,11 @@ export function createCourse(cfg) {
   addBridge(16, zz(126), 2, zz(140), 2.6, 0.4, 5.5, "canyon", { gap: 0.48 });
   addDisc(0, 0.25, zz(148), 16, 12, "canyon");
 
-  // Sky cluster around a tower. Short bridges cross instead of three long lanes.
+  // Sky start faces a wide crown arena, then a short bridge back to the islands.
   addDisc(0, 4, zz(178), 12, 11, "sky");
-  addDisc(-16, 4.4, zz(196), 7, 6, "sky");
-  addDisc(14, 6.8, zz(194), 6, 6, "sky");
-  addDisc(0, 5.6, zz(210), 6, 5, "sky");
-  addBridge(0, zz(186), -14, zz(196), 4, 4.4, 5, "sky");
-  addBridge(-14, zz(200), 0, zz(214), 4.4, 5.6, 4.6, "sky");
-  addBridge(4, zz(184), 14, zz(194), 4.1, 6.8, 4.4, "sky");
-  addBridge(12, zz(200), 2, zz(214), 6.8, 5.6, 4.2, "sky");
-  addBridge(0, zz(214), 0, zz(226), 5.6, 5.2, 6.2, "sky");
+  addDisc(0, 4.15, zz(190), 18, 18, "sky");
+  addDisc(0, 4.7, zz(190), 2.3, 2.3, "sky");
+  addBridge(0, zz(200), 0, zz(226), 4.15, 5.2, 7.2, "sky");
   addDisc(0, 5.2, zz(232), 13, 11, "sky");
   addBridge(-2, zz(156), 6, zz(172), 0.35, 4, 6.6, "canyon");
   addBridge(0, zz(50), 2, zz(64), 0, 0.15, 7, "meadow");
@@ -420,19 +415,19 @@ export function createCourse(cfg) {
     route([
       [24, -6, 0], [34, -16, 0.2], [50, -14, 0], [64, 2, 0], [82, 8, 0.2],
       [100, -14, 0.3], [118, -18, 0.35], [136, -8, 0.3], [146, doorX(0), 0.3, true], [156, -2, 0.25], [168, 4, 2.4],
-      [186, -6, 4], [198, -14, 4.4], [214, -2, 5.6], [232, 0, 5.2], [258, -10, 3.3],
+      [186, -2, 4.1], [196, 0, 4.7], [214, 0, 4.5], [232, 0, 5.2], [258, -10, 3.3],
       [270, -14, 3.2], [286, -2, 3.1], [306, 4, 3], [318, -4, 3.2], [328, -12, 4.4], [334, 0, 6.2], [350, 0, 8], [360, 0, 8],
     ]),
     route([
       [26, 4, 0], [42, 10, 0.2], [58, 12, 0.6], [80, 6, 0.2], [96, 2, 0.3],
       [112, 4, 0.4], [128, -4, 0.35], [146, doorX(1), 0.3, true], [156, 2, 0.25], [168, 4, 2.4],
-      [186, 2, 4.1], [196, -12, 4.4], [210, -2, 5.6], [232, 2, 5.2], [250, -6, 4.2], [262, -10, 3.3],
+      [186, 0, 4.1], [196, 1, 4.7], [214, 0, 4.5], [232, 2, 5.2], [250, -6, 4.2], [262, -10, 3.3],
       [272, -12, 3.2], [286, -2, 3.1], [312, 0, 3], [326, -10, 4.4], [336, 0, 6.2], [348, -2, 7.6], [360, 0, 8],
     ]),
     route([
       [28, 6, 0], [44, 12, 0.4], [52, 14, 0.8], [70, 12, 0.2], [90, 8, 0.4],
       [108, 14, 1.6], [126, 16, 2.6], [141, 3, 0.5], [146, doorX(2), 0.3, true], [168, 5, 2.4],
-      [184, 8, 4.6], [194, 14, 6.8], [208, 6, 6.2], [232, 2, 5.2], [248, 8, 4.4], [264, 13, 3.3],
+      [184, 2, 4.2], [196, -1, 4.7], [214, 1, 4.5], [232, 2, 5.2], [248, 8, 4.4], [264, 13, 3.3],
       [274, 14, 3.3], [286, 4, 3.1], [304, 6, 3], [316, 8, 4.6], [324, 14, 7.6], [340, 6, 7.8], [352, 0, 8], [360, 0, 8],
     ]),
   ];
@@ -498,7 +493,11 @@ export function createCourse(cfg) {
   const at = (z, x, y) => ({ x, y, z: zz(z), zone: zoneAt(zones, zz(z)) });
   const faceTo = (x0, z0, x1, z1) => Math.atan2(x1 - x0, z1 - z0);
 
-  const bumpers = [at(30, 12, 0), at(48, -8, 0), at(178, 6, 4), at(312, -6, 3)];
+  const arenaBump = (deg, rad) => {
+    const a = deg * Math.PI / 180;
+    return { x: Math.sin(a) * rad, y: 4.2, z: zz(190) + Math.cos(a) * rad, zone: "sky", arena: true };
+  };
+  const bumpers = [at(30, 12, 0), at(48, -8, 0), at(178, 6, 4), at(312, -6, 3), arenaBump(80, 10), arenaBump(200, 10), arenaBump(320, 9.2)];
   const pads = [
     { ...at(32, 0, 0), face: faceTo(0, 32, 0, 40) },
     { ...at(40, 0, 2.6), face: faceTo(0, 40, 14, 52) },
@@ -516,7 +515,7 @@ export function createCourse(cfg) {
   const spinners = [
     { ...at(36, -8, 0.15), len: 3.6, angle: Math.PI / 2, spin: 1.5 },
     { ...at(148, -8, 0.4), len: 3.2, angle: Math.PI / 2, spin: -1.35 },
-    { ...at(210, 0, 5.7), len: 2.8, angle: Math.PI / 2, spin: 1.6 },
+    { ...at(210, 0, 4.6), len: 2.8, angle: Math.PI / 2, spin: 1.6 },
     { ...at(312, 4, 3.1), len: 3.1, angle: Math.PI / 2, spin: -1.4 },
   ];
   const geysers = [at(104, 3, 0.4), at(118, -2, 0.2)].map((p, i) => ({ ...p, period: 2.6 + i * 0.35, t: rnd() * 2, hot: false, wasHot: false, warn: false, radius: 1.35 }));

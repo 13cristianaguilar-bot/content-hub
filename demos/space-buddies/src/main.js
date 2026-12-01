@@ -91,7 +91,7 @@ const PLANS = [
   ],
   [
     { name: "SURVIVAL", sub: "LAST 8 STANDING", qualify: 8, seconds: 50, startZ: Z(22), kind: "survival" },
-    { name: "CROWN", sub: "HOLD THE CROWN", qualify: 8, seconds: 56, startZ: Z(176), kind: "crown", crown: { x: 0, z: Z(210), y: 5.6, r: 4.4 } },
+    { name: "CROWN", sub: "HOLD THE CROWN", qualify: 8, seconds: 56, startZ: Z(176), kind: "crown", crown: { x: 0, z: Z(190), y: 4.7, r: 2.2, arena: 16 } },
     { name: "FINAL", sub: "8 SEATS ON THE SHIP", qualify: 8, seconds: 64, startZ: Z(170), ship: true },
   ],
 ];
@@ -274,7 +274,18 @@ function applyRound() {
   const p = currentPlan();
   race.shipRound = !!p.ship;
   race.kind = p.kind || (p.ship ? "ship" : "gate");
-  race.crown = p.crown ? { ...p.crown } : null;
+  race.crown = p.crown ? {
+    ...p.crown,
+    homeX: p.crown.x,
+    homeZ: p.crown.z,
+    homeY: p.crown.y,
+    px: p.crown.x,
+    pz: p.crown.z,
+    py: p.crown.y,
+    holder: -1,
+    need: cfg.quick ? 3.2 : 4.6,
+    steals: 0,
+  } : null;
   race.finishZ = p.ship || p.kind === "survival" || p.kind === "crown" ? null : p.finishZ;
   race.gate = p.ship || p.kind === "survival" || p.kind === "crown" ? null : (p.gate || null);
   race.qualifyN = p.ship ? 0 : p.qualify;
@@ -299,6 +310,13 @@ function applyRound() {
   race.cfg.collapseDelay = cfg.quick ? 2.5 : (race.kind === "gate" ? 1.2 : 4);
   race.windMul = planet === 2 ? 1.12 : planet === 3 ? 0.85 : 1;
   race.planetN = planet;
+  race.heatStart = startZ;
+  race.paceLeaders = !cfg.quick && race.kind === "gate" && ((planet === 1 && roundIndex === 1) || (planet === 2 && roundIndex < 2));
+  if (race.paceLeaders) {
+    const room = Math.max(8, race.collapseStop - race.collapseZ);
+    const chase = race.roundSeconds * 0.78;
+    race.collapseSpeed = Math.min(race.collapseSpeed, Math.max(1.4, room / chase));
+  }
   if (planet === 2) {
     for (const roller of race.rollers) roller.speed *= roller.planetTuned ? 1 : 1.3;
     for (const plat of race.platforms) {
@@ -1124,7 +1142,8 @@ function updateHud(dt) {
     if (showCrown && holder && onScreen && seen) {
       crownMark.style.left = ((seen.x * 0.5 + 0.5) * window.innerWidth) + "px";
       crownMark.style.top = ((-seen.y * 0.5 + 0.5) * window.innerHeight) + "px";
-      const hold = Math.max(0, Math.min(1, (holder.crownT || 0) / (cfg.quick ? 4.2 : 5)));
+      const holdNeed = (race.crown && race.crown.need) || (cfg.quick ? 3.2 : 4.6);
+      const hold = Math.max(0, Math.min(1, (holder.crownT || 0) / holdNeed));
       crownMark.style.setProperty("--hold", (hold * 100).toFixed(0) + "%");
     }
     if (showCrown && !onScreen && seen) {
@@ -1134,6 +1153,16 @@ function updateHud(dt) {
       const top = Math.max(72, Math.min(window.innerHeight - 140, (-y * 0.5 + 0.5) * window.innerHeight));
       crownArrow.style.left = left + "px";
       crownArrow.style.top = top + "px";
+    }
+    const holdHud = document.getElementById("hold-hud");
+    if (holdHud) {
+      const showHold = showCrown && race.phase === "race";
+      holdHud.hidden = !showHold;
+      if (showHold) {
+        const need = (race.crown && race.crown.need) || (cfg.quick ? 3.2 : 4.6);
+        const mine = Math.max(0, Math.min(1, (race.player.crownT || 0) / need));
+        holdHud.style.setProperty("--hold", (mine * 100).toFixed(0) + "%");
+      }
     }
   }
 }

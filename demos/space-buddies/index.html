@@ -484,6 +484,7 @@ button { font-family: inherit; touch-action: manipulation; }
         <div class="sb-track" aria-hidden="true"><i id="progress"></i></div>
         <div class="sb-rank" data-ui="place"><b id="place">1ST</b></div>
         <div id="coins" class="sb-pill" data-ui="coins"><img src="ui/svg/icon_coin.svg" alt=""><b id="coin-num">0</b></div>
+        <div id="hold-hud" hidden><b>HOLD</b><i></i></div>
       </div>
       <div class="sb-hud__right">
         <div class="sb-panel sb-seats" data-ui="seats">
@@ -577,7 +578,7 @@ button { font-family: inherit; touch-action: manipulation; }
   </div>
 </div>
 <script src="ui/sb-ui.js"></script>
-    <script src="game.js?v=110"></script>
+    <script src="game.js?v=113"></script>
 <style>
 #cine-skip { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; pointer-events: auto; }
 #settings .sb-card { max-height: calc(100vh - 36px); overflow: auto; }
@@ -621,7 +622,7 @@ button { font-family: inherit; touch-action: manipulation; }
 #stick.sb-stick { background: url("ui/svg/joystick_base.svg") center/contain no-repeat; box-shadow: none; }
 #knob.sb-stick__knob { background: url("ui/svg/joystick_knob.svg") center/contain no-repeat; box-shadow: none; }
 #hud.sb-hud[hidden] { display: none !important; }
-#podium-stage { display: block; width: min(100%, 320px); height: 190px; margin: 0 auto 4px; }
+#podium-stage { display: block; width: min(100%, 320px); height: 168px; margin: 14px auto 8px; }
 .podium { display: flex; align-items: flex-end; justify-content: center; gap: 8px; }
 .pod { width: 86px; border: 3px solid #1e2440; border-radius: 12px; background: #fff6e5; padding: 4px 6px; text-align: center; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
 .pod b, .pod span { display: block; font-size: 16px; line-height: 1.1; }
@@ -682,6 +683,11 @@ button { font-family: inherit; touch-action: manipulation; }
 #crown-mark b { font-size: 18px; line-height: 1; }
 #crown-mark i { display: block; width: 46px; height: 8px; border-radius: 99px; background: #1e2440; overflow: hidden; }
 #crown-mark i::before { content: ""; display: block; height: 100%; width: var(--hold, 0%); background: #ff6b6b; }
+#hold-hud { display: grid; gap: 2px; justify-items: start; min-width: 86px; }
+#hold-hud[hidden] { display: none !important; }
+#hold-hud b { font-size: 12px; letter-spacing: 0.06em; }
+#hold-hud i { display: block; width: 86px; height: 10px; border-radius: 99px; background: #1e2440; overflow: hidden; box-shadow: 0 2px 0 #1e2440; }
+#hold-hud i::before { content: ""; display: block; height: 100%; width: var(--hold, 0%); background: #ffe14a; }
 #crown-arrow { width: 64px; height: 64px; display: grid; place-items: center; font-size: 32px; z-index: 40; border: 3px solid #1e2440; }
 #timer.is-low { animation: timerPulse 0.45s steps(2, end) infinite; }
 #timer.is-low b { color: #ff6b6b; }

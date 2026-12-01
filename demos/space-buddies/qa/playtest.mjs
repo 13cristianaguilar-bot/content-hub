@@ -957,6 +957,9 @@ async function occludeJob(context, job) {
   let startFrames = 0;
   let checkpointFrames = 0;
   let inside = 0;
+  let coverHigh = 0;
+  let coverMax = 0;
+  let hazardHit = 0;
   const deadline = Date.now() + (job.wallMs || 70000);
   while (Date.now() < deadline) {
     const snap = await page.evaluate(() => {
@@ -1012,6 +1015,8 @@ async function occludeJob(context, job) {
         near,
         fill,
         inside: !!(view && view.insideProp),
+        hazardCover: view && view.hazardCover || 0,
+        hazardBlocks: !!(view && view.hazardBlocks),
       };
     });
     if (snap && (snap.phase === "countdown" || snap.phase === "race") && snap.inside) inside++;
@@ -1026,14 +1031,19 @@ async function occludeJob(context, job) {
         hidden++;
         if (hidden <= 4) console.log(job.name, "off", snap.time, snap.seated, JSON.stringify(snap.near));
       }
+      if (snap.time < 5) {
+        coverMax = Math.max(coverMax, snap.hazardCover || 0);
+        if (snap.hazardCover > 0.2) coverHigh++;
+        if (snap.hazardBlocks) hazardHit++;
+      }
     }
     if (snap && (snap.phase === "results" || snap.phase === "launch")) break;
     await sleep(120);
   }
   await page.close();
-  const report = { name: job.name, frames, buried, low, flat, hidden, inside, startFrames, checkpointFrames };
+  const report = { name: job.name, frames, buried, low, flat, hidden, inside, startFrames, checkpointFrames, coverHigh, coverMax: Number(coverMax.toFixed(3)), hazardHit };
   console.log(JSON.stringify(report));
-  if (buried || low || flat || hidden || inside || !startFrames) return false;
+  if (buried || low || flat || hidden || inside || coverHigh || hazardHit || !startFrames) return false;
   if (job.round === 2 && !checkpointFrames) return false;
   return true;
 }
@@ -1043,6 +1053,7 @@ async function occludeRun() {
   const context = await browser.newContext({ ...contextOptions(PHONE), serviceWorkers: "block" });
   const jobs = [
     { name: "occlude-sky", planet: 2, round: 0, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 90000, skipLobby: true },
+    { name: "occlude-round2", planet: 1, round: 1, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 70000, skipLobby: true },
     { name: "occlude-survival", planet: 3, round: 0, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 70000, skipLobby: true },
     { name: "occlude-ship", planet: 1, round: 2, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 70000, skipLobby: true },
   ];

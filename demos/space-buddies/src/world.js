@@ -316,6 +316,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
   let dpr = Math.min(window.devicePixelRatio || 1, cfg.dprCap);
   const forced = new URLSearchParams(location.search).get("dpr");
   if (forced) dpr = Math.max(0.75, Math.min(2, Number(forced) || dpr));
+  if (new URLSearchParams(location.search).has("low")) dpr = 0.75;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x9fe8ff, cfg.fogNear, cfg.fogFar);
@@ -364,6 +365,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
   let lightTier = highTier ? 2 : 0;
   let lowFps = 0;
   let lowDetail = !!weakGpu;
+  let lowLock = params.has("low");
   const outlineMats = [];
 
   const sky = new THREE.Mesh(
@@ -691,6 +693,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
         const x = pad.x + Math.sin(ang) * rad;
         const z = pad.z + Math.cos(ang) * rad * 0.42;
         if (!clearOfLine(x, z)) continue;
+        if (z < pad.z - 1.2 && Math.abs(x - pad.x) < 5.5) continue;
         const lift = name === "CloudPuff" ? 1.7 : name === "CloudPlatform" ? 0.15 : 0;
         if (!byName.has(name)) byName.set(name, []);
         byName.get(name).push({ x, y: pad.y + lift, z, rot: ang });
@@ -714,6 +717,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
         const x = pad.x + Math.sin(ang) * rad;
         const z = pad.z + Math.cos(ang) * rad * 0.35;
         if (!clearOfLine(x, z)) continue;
+        if (z < pad.z - 1.2 && Math.abs(x - pad.x) < 5.5) continue;
         spots.push({ x, y: pad.y, z, rot: ang });
         placed++;
       }
@@ -989,16 +993,29 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
   } else if (course.crater) {
     lava = placeProp(gltfs.lava, course.crater.x, course.crater.y, course.crater.z, 0, course.crater.r / 3);
   }
-  const spinnerObjs = course.spinners.map((s) => {
+  const hazardViews = [];
+  function markHazard(root) {
+    root.userData.skipCam = true;
+    root.traverse((node) => { node.userData.skipCam = true; });
+  }
+  doorMeshes.forEach((mesh, index) => {
+    markHazard(mesh);
+    hazardViews.push({ kind: "door", mesh, index });
+  });
+  const spinnerObjs = course.spinners.map((s, index) => {
     if ((s.zone === "meadow" || s.zone === "canyon") && meadow.saw) {
       const obj = meadowProp(meadow.saw, TOON_MAP, 0.34, true);
       obj.position.set(s.x, s.y + 0.9, s.z);
+      markHazard(obj);
       scene.add(obj);
+      hazardViews.push({ kind: "spinner", mesh: obj, index });
       return { obj, bar: obj, meadow: true };
     }
     const obj = placeProp(gltfs.spinner, s.x, s.y, s.z);
     obj.scale.setScalar((s.len || 1.62) / 1.62);
+    markHazard(obj);
     const bar = obj.getObjectByName("Spinner_Bar");
+    hazardViews.push({ kind: "spinner", mesh: obj, index });
     return { obj, bar };
   });
   const platformObjs = [];
@@ -1111,12 +1128,14 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       root.traverse((node) => {
         if (node.isMesh && node.material) node.material = node.material.clone();
       });
+      markHazard(root);
       scene.add(root);
       const mixer = new THREE.AnimationMixer(root);
       const idle = idleClip ? mixer.clipAction(idleClip) : null;
       const cheer = cheerClip ? mixer.clipAction(cheerClip) : null;
       if (idle) idle.play();
-      archGates.push({ mixer, idle, cheer, z: gate.z });
+      archGates.push({ mixer, idle, cheer, z: gate.z, mesh: root });
+      hazardViews.push({ kind: "arch", mesh: root, index: archGates.length - 1 });
     }
   }
   const sockets = [];
@@ -1359,7 +1378,9 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     group.scale.setScalar(scale);
     group.position.set(p.x, p.y - p.len, p.z);
     group.userData.arm = group.getObjectByName("HammerArm");
+    markHazard(group);
     scene.add(group);
+    hazardViews.push({ kind: "pendulum", mesh: group, index: course.pendulums.indexOf(p) });
     return { group, arm: group.userData.arm };
   });
 
@@ -1370,7 +1391,9 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     group.scale.setScalar(scale);
     group.position.set(s.x, s.y - 0.75 * scale, s.z);
     playClip(group, gltfs.sweeper, "spin", true);
+    markHazard(group);
     scene.add(group);
+    hazardViews.push({ kind: "sweeper", mesh: group, index: course.sweepers.indexOf(s) });
     return group;
   });
   for (const pad of course.floors) {
@@ -1455,7 +1478,9 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     tooth2.position.x = 0.08;
     group.add(cap, tooth, tooth2);
     outlineOf(group);
+    markHazard(group);
     scene.add(group);
+    hazardViews.push({ kind: "roller", mesh: group, index: course.rollers.indexOf(r) });
     return group;
   });
 
@@ -2021,6 +2046,146 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     for (let i = 0; i < blobShadows.length; i++) blobShadows[i].visible = !on;
   }
   applyLightTier(lightTier);
+
+  const hazardNdc = new THREE.Vector4();
+  let hazardCover = 0;
+  let hazardBlocks = false;
+  function projectHazard(x, y, z) {
+    hazardNdc.set(x, y, z, 1);
+    hazardNdc.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+    if (hazardNdc.w <= 0.05) return null;
+    return { x: hazardNdc.x / hazardNdc.w, y: hazardNdc.y / hazardNdc.w };
+  }
+  function segmentCover(player, ax, ay, az, bx, by, bz, thick) {
+    const cx = camera.position.x;
+    const cy = camera.position.y;
+    const cz = camera.position.z;
+    const hx = player.pos.x - cx;
+    const hy = player.pos.y + 1.05 - cy;
+    const hz = player.pos.z - cz;
+    const hlen2 = hx * hx + hy * hy + hz * hz || 1;
+    let minX = 2;
+    let maxX = -2;
+    let minY = 2;
+    let maxY = -2;
+    let n = 0;
+    let blocks = false;
+    for (let step = 0; step <= 8; step++) {
+      const t = step / 8;
+      const x = ax + (bx - ax) * t;
+      const y = ay + (by - ay) * t;
+      const z = az + (bz - az) * t;
+      const along = ((x - cx) * hx + (y - cy) * hy + (z - cz) * hz) / hlen2;
+      const camDist = Math.hypot(x - cx, y - cy, z - cz);
+      if (camDist < 3.4) blocks = true;
+      if (along < 0.05 || along > 1.35) continue;
+      const px = cx + hx * along;
+      const py = cy + hy * along;
+      const pz = cz + hz * along;
+      const perp = Math.hypot(x - px, y - py, z - pz);
+      if (perp > thick && camDist >= 3.4) continue;
+      if (along < 1.02 && perp < thick) blocks = true;
+      const p = projectHazard(x, y, z);
+      if (!p) continue;
+      const pad = Math.min(0.42, thick / Math.max(1.5, camDist * 0.35));
+      minX = Math.min(minX, p.x - pad);
+      maxX = Math.max(maxX, p.x + pad);
+      minY = Math.min(minY, p.y - pad);
+      maxY = Math.max(maxY, p.y + pad);
+      n++;
+    }
+    if (!n && !blocks) return { area: 0, blocks: false };
+    const w = Math.max(0, Math.min(1, maxX) - Math.max(-1, minX));
+    const h = Math.max(0, Math.min(1, maxY) - Math.max(-1, minY));
+    return { area: n ? (w * h) / 4 : 0, blocks };
+  }
+  function hazardNear(race, bit, player) {
+    if (bit.kind === "spinner") {
+      const s = race.spinners[bit.index];
+      return !!s && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < (s.len || 2) + 8;
+    }
+    if (bit.kind === "sweeper") {
+      const s = race.sweepers[bit.index];
+      return !!s && Math.abs(s.z - player.pos.z) < 28 && Math.abs(s.x - player.pos.x) < (s.halfLen || 3) + 4;
+    }
+    if (bit.kind === "roller") {
+      const r = race.rollers[bit.index];
+      return !!r && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 10;
+    }
+    if (bit.kind === "pendulum") {
+      const p = race.pendulums[bit.index];
+      return !!p && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 12;
+    }
+    if (bit.kind === "arch") {
+      const arch = archGates[bit.index];
+      return !!arch && Math.abs(arch.z - player.pos.z) < 36;
+    }
+    if (bit.kind === "door") {
+      const door = course.doors[bit.index];
+      return !!door && Math.abs(door.z - player.pos.z) < 18;
+    }
+    return false;
+  }
+  function hazardSample(race, bit, player) {
+    if (bit.kind === "spinner") {
+      const s = race.spinners[bit.index];
+      if (!s) return { area: 0, blocks: false };
+      const arm = s.len || 1.62;
+      const c = Math.cos(s.angle);
+      const sn = Math.sin(s.angle);
+      return segmentCover(player, s.x - c * arm, s.y + 0.9, s.z - sn * arm, s.x + c * arm, s.y + 0.9, s.z + sn * arm, 1.3);
+    }
+    if (bit.kind === "sweeper") {
+      const s = race.sweepers[bit.index];
+      if (!s) return { area: 0, blocks: false };
+      const span = s.halfLen || 3.2;
+      return segmentCover(player, s.x - span, s.y, s.z, s.x + span, s.y, s.z, 2.6);
+    }
+    if (bit.kind === "pendulum") {
+      const p = race.pendulums[bit.index];
+      if (!p) return { area: 0, blocks: false };
+      return segmentCover(player, p.x, p.y, p.z, p.bobX == null ? p.x : p.bobX, p.bobY == null ? p.y - p.len : p.bobY, p.bobZ == null ? p.z : p.bobZ, 1.2);
+    }
+    if (bit.kind === "roller") {
+      const r = race.rollers[bit.index];
+      if (!r) return { area: 0, blocks: false };
+      return segmentCover(player, r.x, r.y + 0.6, r.z, r.x, r.y + 1.4, r.z, r.radius + 0.8);
+    }
+    if (bit.kind === "arch") {
+      const arch = archGates[bit.index];
+      if (!arch) return { area: 0, blocks: false };
+      return segmentCover(player, -6, arch.mesh.position.y + 2, arch.z, 6, arch.mesh.position.y + 2, arch.z, 2.2);
+    }
+    if (bit.kind === "door") {
+      const door = course.doors[bit.index];
+      if (!door) return { area: 0, blocks: false };
+      return segmentCover(player, door.x - 1.2, door.y + 1.2, door.z, door.x + 1.2, door.y + 3.2, door.z, 1.6);
+    }
+    return { area: 0, blocks: false };
+  }
+  function openingHazards(race) {
+    const player = race.player;
+    const opening = !!player && (race.phase === "countdown" || (race.phase === "race" && (race.time || 0) < 5));
+    let cover = 0;
+    let blocks = false;
+    for (const bit of hazardViews) {
+      if (bit.kind === "roller") {
+        if (bit.mesh.visible) bit.allow = true;
+        if (!bit.allow) continue;
+        bit.mesh.visible = true;
+      } else if (bit.kind !== "sweeper" && bit.kind !== "arch") bit.mesh.visible = true;
+      if (!bit.mesh.visible) continue;
+      const sample = hazardSample(race, bit, player);
+      const hide = opening && (hazardNear(race, bit, player) || sample.area > 0.2 || sample.blocks);
+      if (hide) bit.mesh.visible = false;
+      else {
+        cover = Math.max(cover, sample.area);
+        blocks = blocks || sample.blocks;
+      }
+    }
+    hazardCover = cover;
+    hazardBlocks = blocks;
+  }
 
   function update(race, dt, look) {
     if (race.crates && crateMeshes.length !== race.crates.length) {
@@ -2607,6 +2772,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     }
     updateCamera(race, dt, look);
     peelCamera(race);
+    openingHazards(race);
     sky.position.copy(camera.position);
     heavens.position.copy(camera.position);
     planet.rotation.y = (race.time || 0) * 0.08;
@@ -2759,12 +2925,12 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     if (dist < 0.35) return;
     camDir.multiplyScalar(1 / dist);
     camRay.set(camera.position, camDir);
-    camRay.far = Math.min(dist - 0.35, 4.5);
+    camRay.far = Math.min(dist - 0.2, 14);
     let hits = [];
     try { hits = camRay.intersectObjects(camSolids(), false); } catch (err) { return; }
     const seen = new Set();
     for (const hit of hits) {
-      if (hit.distance > 3.2) break;
+      if (hit.distance > dist - 0.4) break;
       const obj = hit.object;
       if (!obj || obj.isInstancedMesh || seen.has(obj)) continue;
       if (obj.userData.floor || coursePiece(obj)) continue;
@@ -2879,7 +3045,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       camera.fov += (nextFov - camera.fov) * Math.min(1, dt * 7);
       camera.updateProjectionMatrix();
     }
-    if (race.phase === "countdown" && !race.opened) {
+    if (race.shipRound && (race.phase === "countdown" || (look && look.intro > 0))) state.snap = 1;
+    if (race.phase === "countdown" && !race.opened && !race.shipRound) {
       const span = cfg.countdownBeats + cfg.goHold;
       const k = Math.max(0, Math.min(1, (race.countClock || 0) / span));
       const ease = k * k * (3 - 2 * k);
@@ -2892,7 +3059,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       camera.lookAt(player.pos.x, player.pos.y + 1.2, player.pos.z + 8 + ahead * ease);
       return;
     }
-    if (look && look.intro > 0) {
+    if (look && look.intro > 0 && !race.shipRound) {
       const k = 1 - Math.max(0, Math.min(1, look.intro / 3.3));
       const ease = k * k * (3 - 2 * k);
       const dist = state.portrait ? cfg.camDistPortrait : cfg.camDist;
@@ -3020,6 +3187,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       camera.updateMatrixWorld(true);
       state.snap = 0;
       state.push = null;
+      state.prevBack = Math.hypot(camera.position.x - player.pos.x, camera.position.z - player.pos.z);
       fadeBlockers(new THREE.Vector3(player.pos.x, player.pos.y + 1.2, player.pos.z));
       return;
     }
@@ -3155,6 +3323,17 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       camera.updateMatrixWorld(true);
     }
     fadeBlockers(new THREE.Vector3(headX, headY, headZ));
+    const backDx = camera.position.x - player.pos.x;
+    const backDz = camera.position.z - player.pos.z;
+    const backNow = Math.hypot(backDx, backDz);
+    if (state.prevBack == null) state.prevBack = backNow;
+    if (backNow > 0.2 && Math.abs(backNow - state.prevBack) > 2.4) {
+      const eased = state.prevBack + Math.sign(backNow - state.prevBack) * 2.4;
+      const scale = eased / backNow;
+      camera.position.x = player.pos.x + backDx * scale;
+      camera.position.z = player.pos.z + backDz * scale;
+    }
+    state.prevBack = Math.hypot(camera.position.x - player.pos.x, camera.position.z - player.pos.z);
     fadePlayer(Math.hypot(camera.position.x - player.pos.x, camera.position.y - (player.pos.y + 1.1), camera.position.z - player.pos.z));
   }
 
@@ -3382,6 +3561,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         spectate: state.spectate,
         blocked: !!state.camBlocked,
         insideProp: !!state.insideProp,
+        hazardCover,
+        hazardBlocks,
         draws: frameStats.calls,
         triangles: frameStats.triangles,
       };
@@ -3421,10 +3602,11 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     setReduceShake(on) { state.reduceShake = !!on; },
     setPost(on) { postOn = !!on && !weakGpu; },
     setDpr(next) {
-      dpr = next;
+      dpr = lowLock ? Math.min(next, 0.75) : next;
       resize();
     },
     setLow() {
+      lowLock = true;
       applyLightTier(0);
       postOn = false;
       dpr = 0.75;

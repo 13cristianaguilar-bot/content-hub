@@ -2908,7 +2908,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     peelCamera(race);
     openingHazards(race);
     clearClouds(race.player);
-    if (race.player && (race.phase === "race" || race.phase === "countdown")) frameBuddy(race.player, race);
+    if (race.player && (race.phase === "race" || race.phase === "countdown")) frameBuddy(followRacer(race), race);
     sky.position.copy(camera.position);
     heavens.position.copy(camera.position);
     planet.rotation.y = (race.time || 0) * 0.08;
@@ -3136,7 +3136,20 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
   }
 
   const hiddenSlope = [];
+  function followRacer(race) {
+    const player = race.player;
+    if (player && !player.eliminated) return player;
+    let lead = null;
+    const racers = race.racers || [];
+    for (let i = 0; i < racers.length; i++) {
+      const r = racers[i];
+      if (!r || r.eliminated || r.seated) continue;
+      if (!lead || r.pos.z > lead.pos.z) lead = r;
+    }
+    return lead || player;
+  }
   function frameBuddy(player, race) {
+    state.followId = player && player.id;
     const lookX = player.pos.x;
     const lookY = player.pos.y + 1.15;
     const lookZ = player.pos.z;
@@ -3882,6 +3895,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         cloudCover: state.cloudCover || 0,
         camBack: state.camBack || 0,
         slopeOnRay: !!state.slopeOnRay,
+        followId: state.followId,
         buddyOn: (() => {
           const buddy = visuals[0] && visuals[0].group;
           if (!buddy) return false;

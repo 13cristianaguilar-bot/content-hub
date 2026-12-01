@@ -570,15 +570,15 @@ button { font-family: inherit; touch-action: manipulation; }
       <ul id="result-names"></ul>
       <p id="result-sub" class="sub">SEAT 1 OF 8</p>
       <p id="result-time" class="time">TIME 0:00</p>
+      <button id="menu" class="sb-btn sb-btn--secondary sb-btn--block sb-btn--quiet" type="button" data-haptic="light">MAIN MENU</button>
       <button id="next-round" class="sb-btn sb-btn--primary sb-btn--lg sb-btn--block" type="button" data-haptic="medium" hidden>NEXT</button>
       <button id="next-planet" class="sb-btn sb-btn--primary sb-btn--lg sb-btn--block" type="button" data-haptic="medium" hidden>NEXT</button>
       <button id="again" class="sb-btn sb-btn--primary sb-btn--lg sb-btn--block" type="button" data-ui="again" data-haptic="medium">PLAY AGAIN</button>
-      <button id="menu" class="sb-btn sb-btn--secondary sb-btn--block" type="button" data-haptic="light">MAIN MENU</button>
     </div>
   </div>
 </div>
 <script src="ui/sb-ui.js"></script>
-    <script src="game.js?v=114"></script>
+    <script src="game.js?v=118"></script>
 <style>
 #cine-skip { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; pointer-events: auto; }
 #settings .sb-card { max-height: calc(100vh - 36px); overflow: auto; }
@@ -647,6 +647,8 @@ button { font-family: inherit; touch-action: manipulation; }
 }
 #start.sb-btn--lg, #play.sb-btn--lg, #again.sb-btn--lg, #land.sb-btn--lg { min-height: 64px; font-size: 28px; }
 #result.miss #again.sb-btn { background: linear-gradient(180deg, var(--sb-sun-l) 0%, var(--sb-sun) 48%, var(--sb-sun) 84%, var(--sb-sun-d) 100%); box-shadow: inset 0 -3px 0 var(--sb-sun-dd), 0 var(--sb-depth) 0 calc(-1 * var(--sb-outline)) var(--sb-sun-d), 0 var(--sb-depth) 0 0 var(--sb-ink); }
+#result .sb-btn--quiet { min-height: 42px; font-size: 16px; margin-bottom: 8px; }
+#result.arming .sb-btn { opacity: 0.45; pointer-events: none; filter: saturate(0.7); }
 #count-num.sb-countdown { animation: pop 0.35s cubic-bezier(.34,1.56,.64,1); }
 #aboard { position: absolute; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 6; display: grid; gap: 10px; }
 #aboard[hidden] { display: none !important; }

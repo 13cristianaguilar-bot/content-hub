@@ -164,6 +164,9 @@ export function resetRace(race, seed) {
   Object.assign(race, next);
   race.fallers = [];
   race.finishOrder = [];
+  race.cpLog = [];
+  race.botBumpEvents = 0;
+  race.botBumpPlays = 0;
   return race;
 }
 
@@ -1186,7 +1189,7 @@ function integrate(race, r, wish, dt) {
 
   if (r.sliding > 0) {
     r.sliding -= dt;
-    const dashScale = !r.isPlayer && race.planetN === 1 && !cfg.quick ? 0.5 : 1;
+    const dashScale = !r.isPlayer && race.planetN === 1 && !race.shipRound && !cfg.quick ? 0.5 : 1;
     r.vel.x = r.dashX * cfg.diveDashSpeed * dashScale;
     r.vel.z = r.dashZ * cfg.diveDashSpeed * dashScale;
     // A little steering so the slide is not a blind commit.
@@ -1198,7 +1201,7 @@ function integrate(race, r, wish, dt) {
   } else {
     r.vel.x += wish.x * cfg.airAccel * dt + windX * dt * 0.6;
     r.vel.z += wish.z * cfg.airAccel * dt;
-    const pace = !r.isPlayer && race.planetN === 1 && !cfg.quick ? 0.5 : 1;
+    const pace = !r.isPlayer && race.planetN === 1 && !race.shipRound && !cfg.quick ? 0.5 : 1;
     const cap = r.diving ? cfg.diveDashSpeed * pace : r.boost > 0 ? (cfg.padForward + maxSp) * pace : maxSp * 1.18;
     if (r.boost > 0) r.boost -= dt;
     const h = hypot(r.vel.x, r.vel.z);
@@ -1372,7 +1375,10 @@ function integrate(race, r, wish, dt) {
   const cps = race.course.checkpoints;
   while (r.grounded && r.cp < cps.length - 1 && r.pos.z > cps[r.cp + 1].z - 1.5) {
     r.cp++;
-    if (r.isPlayer) race.events.push({ t: "checkpoint", name: cps[r.cp].name });
+    if (r.isPlayer) {
+      race.events.push({ t: "checkpoint", name: cps[r.cp].name, time: race.time });
+      (race.cpLog = race.cpLog || []).push({ name: cps[r.cp].name, time: +race.time.toFixed(2) });
+    }
   }
 
   if (r.rescue > 0) r.rescue = Math.max(0, r.rescue - dt);
@@ -1462,7 +1468,7 @@ export function bandSpeed(race, r) {
   else if (gap < -2) mul = 1.07;
   else if (gap > 8) mul = 0.88;
   else if (gap > 3.5) mul = 0.94;
-  if (race.planetN === 1 && !race.cfg.quick) {
+  if (race.planetN === 1 && !race.shipRound && !race.cfg.quick) {
     mul = gap > 4 ? 0.76 : 0.8;
   }
   if (race.paceLeaders && (race.time || 0) > 0.8) {
@@ -1896,7 +1902,7 @@ function hazards(race, dt) {
       if (dy > 1.35 || dy < -3.4) continue;
       const face = pad.face != null ? pad.face : hypot(r.vel.x, r.vel.z) > 0.4 ? Math.atan2(r.vel.x, r.vel.z) : 0;
       r.vel.y = cfg.padUp;
-      const padPace = !r.isPlayer && race.planetN === 1 && !cfg.quick ? 0.5 : 1;
+      const padPace = !r.isPlayer && race.planetN === 1 && !race.shipRound && !cfg.quick ? 0.5 : 1;
       r.vel.x = Math.sin(face) * cfg.padForward * padPace;
       r.vel.z = Math.cos(face) * cfg.padForward * padPace;
       r.grounded = false;
@@ -2485,12 +2491,16 @@ function giveCrown(race, r, stolen) {
     c.steals = (c.steals || 0) + 1;
     race.events.push({ t: "steal", id: r.id, from: prev });
   }
+  if (r.isPlayer && prev !== r.id) race.events.push({ t: "crowngrab", id: r.id });
+  if (stolen && prev === 0 && !r.isPlayer) race.events.push({ t: "crownlost", id: 0 });
 }
 
 function dropCrown(race, at) {
   const c = race.crown;
   if (!c) return;
+  const prev = c.holder;
   ensureCrown(c, race);
+  if (prev === 0) race.events.push({ t: "crownlost", id: 0 });
   c.holder = -1;
   race.crownHolder = -1;
   const x = at ? at.x : c.homeX;

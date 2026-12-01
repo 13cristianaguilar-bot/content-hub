@@ -54,6 +54,8 @@ export function cueFor(event) {
   if (event.t === "land") return "land";
   if (event.t === "dive") return "dive";
   if (event.t === "bump" || event.t === "geyser" || event.t === "grab") return "hit";
+  if (event.t === "crowngrab") return "crownGrab";
+  if (event.t === "crownlost") return "crownLost";
   if (event.t === "coin") return "collect";
   if (event.t === "qualify" || event.t === "roundwin") return "qualify";
   if (event.t === "eliminated" || event.t === "missed") return "eliminated";

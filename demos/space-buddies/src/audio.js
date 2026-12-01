@@ -39,6 +39,10 @@ const SFX = {
   tutorDone: ["ui_tutor_done", 0.5],
   fall: ["sfx_fall_whistle", 0.7],
   respawn: ["sfx_respawn_pop", 0.65],
+  crownGrab: ["sfx_crown_grab", 0.8],
+  crownLost: ["sfx_crown_lost", 0.75],
+  crownTick: ["sfx_crown_hold_tick", 0.45],
+  hitSoft: ["sfx_hit_soft", 0.4],
 };
 
 const DUCK = { qualify: true, go: true, launch: true, eliminated: true, escaped: true };
@@ -194,7 +198,7 @@ export function createAudio() {
     }
   }
 
-  function play(name, gap = 0.05, gain = 1) {
+  function play(name, gap = 0.05, gain = 1, rate = 1) {
     const cue = cues[name];
     if (!cue) return;
     const now = Howler.ctx ? Howler.ctx.currentTime : performance.now() / 1000;
@@ -202,6 +206,7 @@ export function createAudio() {
     last[name] = now;
     const base = (SFX[name] && SFX[name][1]) || 0.8;
     cue.volume(base * Math.max(0, Math.min(1, gain)));
+    if (cue.rate) cue.rate(Math.max(0.5, Math.min(1.5, rate)));
     cue.play();
     if (DUCK[name] && prefs.music && !prefs.muted) {
       music.fade(music.volume() || MUSIC_VOL, 0.12, 120);

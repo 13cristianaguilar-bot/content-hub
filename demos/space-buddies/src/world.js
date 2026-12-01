@@ -576,6 +576,19 @@ export async function createWorld(canvas, course, cfg, onProgress) {
           });
         } else if (AUTHORED.has(key)) {
           dressAuthored(gltf.scene);
+        } else if (key === "crownPickup" || key === "crownPad") {
+          gltf.scene.traverse((obj) => {
+            if (!obj.isMesh) return;
+            const glow = /Glow/i.test(obj.name || "");
+            obj.material = new THREE.MeshToonMaterial({
+              color: 0xffffff,
+              vertexColors: true,
+              gradientMap: TOON_MAP,
+              emissive: new THREE.Color(glow ? 0xffd23f : 0xffb000),
+              emissiveIntensity: glow ? 0.95 : 0.55,
+            });
+            obj.castShadow = false;
+          });
         } else if (key !== "buddy") {
           const candy = {
             bumper: 0xff5fa2,
@@ -668,7 +681,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
     { key: "meadowSet", zone: "meadow", names: ["MushroomTall", "MushroomPair", "Flower", "CloverBush"], clip: "sway" },
     { key: "canyonSet", zone: "canyon", names: ["Boulder", "MesaStack", "MintSucculent", "Pebbles"], clip: "" },
     { key: "iceSet", zone: "ice", names: ["IceShards", "SnowMound", "IcePillar"], clip: "shimmer" },
-    { key: "skySet", zone: "sky", names: ["CloudPuff", "StarLamp", "CloudPlatform"], clip: "bob" },
+    { key: "skySet", zone: "sky", names: ["CloudPuff", "StarLamp"], clip: "bob" },
   ];
   function clearOfLine(x, z) {
     const routes = course.routes || [];
@@ -765,17 +778,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
   const terrainMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_MAP, side: THREE.DoubleSide });
   terrainMat.customProgramCacheKey = () => "sb-crust";
   terrainMat.onBeforeCompile = (shader) => plasticShader(shader, {});
-  const floorRamp = document.createElement("canvas");
-  floorRamp.width = 3;
-  floorRamp.height = 1;
-  const floorPen = floorRamp.getContext("2d");
-  floorPen.fillStyle = "#ffffff";
-  floorPen.fillRect(0, 0, 3, 1);
-  const floorToon = new THREE.CanvasTexture(floorRamp);
-  floorToon.magFilter = THREE.NearestFilter;
-  floorToon.minFilter = THREE.NearestFilter;
-  floorToon.generateMipmaps = false;
-  const floorMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: floorToon, side: THREE.DoubleSide });
+  const floorMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_MAP, side: THREE.DoubleSide });
   floorMat.customProgramCacheKey = () => "sb-floor";
   const nightFloor = { value: 0 };
   floorMat.onBeforeCompile = (shader) => {
@@ -783,7 +786,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
     shader.uniforms.uNight = nightFloor;
     shader.fragmentShader = "uniform float uNight;\n" + shader.fragmentShader.replace(
       "outgoingLight = lit;",
-      "float whiteness = smoothstep(0.96, 1.0, min(base.r, min(base.g, base.b)));\noutgoingLight = mix(lit, lit * vec3(0.82, 0.84, 1.12), uNight) * mix(1.35, 2.55, whiteness);"
+      "float mn = min(base.r, min(base.g, base.b));\nfloat white = smoothstep(0.84, 0.93, mn) * (1.0 - smoothstep(0.08, 0.2, max(base.r, max(base.g, base.b)) - mn));\nfloat ice = step(0.42, base.r) * step(0.03, base.b - base.r) * (1.0 - white);\nfloat pale = smoothstep(0.62, 0.9, base.g);\nvec3 iceLin = mix(vec3(0.02, 0.62, 2.0), vec3(0.40, 2.58, 6.8), pale);\nfloat streak = smoothstep(0.05, 0.0, abs(fract(vPlW.x * 0.05) - 0.5));\niceLin += vec3(0.05, 0.25, 0.6) * streak * pale;\nvec3 shown = mix(lit, lit * 2.7, white);\nshown = mix(shown, iceLin, ice);\nvec3 nightCol = vec3(0.32, 0.34, 0.58) * (0.72 + 0.4 * up);\nshown = mix(shown, nightCol, uNight * (1.0 - max(white, ice)));\noutgoingLight = shown;"
     );
   };
   const crackMat = new THREE.MeshToonMaterial({
@@ -1356,6 +1359,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       if (obj.isMesh) obj.castShadow = false;
     });
     crownMesh.add(model);
+    outlineOf(model, 0.06);
     crownMixer = new THREE.AnimationMixer(model);
     const clips = gltfs.crownPickup.animations || [];
     const idle = clips.find((clip) => clip.name === "idle");
@@ -1500,6 +1504,16 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     const chunk = course.chunks[pad.chunk];
     if (!chunk || !chunk.fragile || !gltfs.crumble) continue;
     const tile = cloneDrawn(gltfs.crumble);
+    tile.traverse((obj) => {
+      if (!obj.isMesh || !obj.material || /Crack|Glow/i.test(obj.name || "")) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        if (m.color) m.color.set(0x3d6bff);
+        m.vertexColors = false;
+        if (m.emissive) m.emissive.set(0x1a2e88);
+        if ("emissiveIntensity" in m) m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, 0.25);
+      });
+    });
     tile.scale.setScalar((pad.rx * 2) / 2);
     tile.position.set(pad.x, pad.y, pad.z);
     tile.userData.baseY = pad.y;
@@ -2378,7 +2392,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       if (!mesh) continue;
       const far = (scene.fog && scene.fog.far) || 140;
       const camZ = camera.position.z;
-      if (chunk.z0 > camZ + far + 12 || chunk.z1 < camZ - 48) {
+      if (race.phase === "race" && (chunk.z0 > camZ + far + 12 || chunk.z1 < camZ - 48)) {
         mesh.visible = false;
         if (chunk.tile) chunk.tile.visible = false;
         continue;
@@ -2645,7 +2659,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       if (!crownPadPlaced && gltfs.crownPad && c.homeX != null) {
         crownPadPlaced = true;
         const pad = gltfs.crownPad.scene.clone(true);
-        pad.position.set(c.homeX, c.homeY || 0, c.homeZ);
+        pad.position.set(c.homeX, (c.homeY || 0) + 0.02, c.homeZ);
+        pad.scale.setScalar(0.5);
         pad.traverse((obj) => { if (obj.isMesh) obj.castShadow = false; });
         scene.add(pad);
       }

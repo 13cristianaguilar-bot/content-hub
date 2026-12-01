@@ -19,7 +19,7 @@ function slabPaint(zone, key) {
   const g = GROUND[zone] || GROUND.meadow;
   if (key === "side") return g.side;
   if (key === "path") return g.path || g.top;
-  if (key === "cream") return CREAM;
+  if (key === "cream") return zone === "ice" ? g.side : CREAM;
   if (key === "mix") return mix3(g.top, CREAM, 0.55);
   return g.top;
 }
@@ -113,7 +113,7 @@ function bridgeGeometry(x0, z0, x1, z1, y0, y1, width, zone) {
     { side: -1, inset: 0, dy: -bevel, key: "cream" },
     { side: -1, inset: bevel * 0.5, dy: -bevel * 0.5, key: "mix" },
     { side: -1, inset: bevel, dy: 0, key: "cream" },
-    { side: 0, inset: 0, dy: 0, key: zone === "sky" || zone === "canyon" ? "path" : "top" },
+    { side: 0, inset: 0, dy: 0, key: zone === "sky" || zone === "canyon" || zone === "ice" ? "path" : "top" },
     { side: 1, inset: bevel, dy: 0, key: "cream" },
     { side: 1, inset: bevel * 0.5, dy: -bevel * 0.5, key: "mix" },
     { side: 1, inset: 0, dy: -bevel, key: "cream" },

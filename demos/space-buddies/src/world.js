@@ -243,6 +243,42 @@ function dressAuthored(root) {
   });
 }
 
+function parkArm(group) {
+  const mixer = group.userData.mixer;
+  const action = group.userData.action;
+  if (!mixer || !action) return;
+  const clip = action.getClip();
+  const dur = Math.max(0.2, (clip && clip.duration) || 1);
+  const originZ = group.position.z;
+  let bestT = 0;
+  let bestReach = Infinity;
+  const scale = new THREE.Vector3();
+  for (let i = 0; i < 24; i++) {
+    const t = (dur * i) / 24;
+    action.time = t;
+    mixer.setTime(t);
+    group.updateWorldMatrix(true, true);
+    let minZ = originZ;
+    group.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+      const center = obj.geometry.boundingSphere.center.clone().applyMatrix4(obj.matrixWorld);
+      obj.getWorldScale(scale);
+      const reach = obj.geometry.boundingSphere.radius * Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+      minZ = Math.min(minZ, center.z - reach);
+    });
+    const back = originZ - minZ;
+    if (back < bestReach) {
+      bestReach = back;
+      bestT = t;
+    }
+  }
+  action.time = bestT;
+  action.paused = true;
+  mixer.setTime(bestT);
+  group.userData.parked = true;
+}
+
 function playClip(root, gltf, name, loop) {
   const clip = (gltf.animations || []).find((item) => item.name === name);
   if (!clip) return null;
@@ -1084,15 +1120,16 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       let t = ((x - a.x) * dx + (z - a.z) * dz) / len2;
       t = Math.max(0, Math.min(1, t));
       const dist = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
-      if (dist < 5.5) return true;
+      if (dist < 14) return true;
     }
     return false;
   }
   const curbCream = new THREE.MeshToonMaterial({ color: 0xfff6e5, gradientMap: TOON_MAP });
   const curbCoral = new THREE.MeshToonMaterial({ color: 0xff6b6b, gradientMap: TOON_MAP });
   for (const pad of course.floors) {
+    if (pad.zone === "meadow") continue;
     if (pad.rx < 10 || pad.rz < 8) continue;
-    if (pad.zone !== "canyon" && pad.zone !== "sky" && pad.zone !== "meadow") continue;
+    if (pad.zone !== "canyon" && pad.zone !== "sky") continue;
     const posts = 6;
     for (const side of [-1, 1]) {
       for (let i = 0; i < posts; i++) {
@@ -1107,6 +1144,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
   }
   const bridgeSeen = new Set();
   for (const pad of course.floors) {
+    if (pad.zone === "meadow") continue;
     if (pad.bridge) {
       if (bridgeSeen.has(pad.chunk)) continue;
       bridgeSeen.add(pad.chunk);
@@ -1415,6 +1453,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     playClip(group, gltfs.sweeper, "spin", true);
     markHazard(group);
     scene.add(group);
+    if ((s.halfLen || 0) > 8) parkArm(group);
     hazardViews.push({ kind: "sweeper", mesh: group, index: course.sweepers.indexOf(s) });
     return group;
   });
@@ -2188,6 +2227,48 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     }
     return { area: 0, blocks: false };
   }
+  function lensNear(race, bit) {
+    let x = null;
+    let y = 0;
+    let z = 0;
+    if (bit.kind === "spinner") {
+      const s = race.spinners[bit.index];
+      if (!s) return false;
+      x = s.x; y = s.y + 0.9; z = s.z;
+    } else if (bit.kind === "sweeper") {
+      const s = race.sweepers[bit.index];
+      if (!s) return false;
+      x = s.x; y = s.y; z = s.z;
+    } else if (bit.kind === "pendulum") {
+      const p = race.pendulums[bit.index];
+      if (!p) return false;
+      x = p.x; y = p.y; z = p.z;
+    } else if (bit.kind === "roller") {
+      const r = race.rollers[bit.index];
+      if (!r) return false;
+      x = r.x; y = r.y; z = r.z;
+    } else if (bit.kind === "arch") {
+      const arch = archGates[bit.index];
+      if (!arch) return false;
+      x = 0; y = arch.mesh.position.y + 2; z = arch.z;
+    }
+    if (x == null) return false;
+    return Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z) < 9;
+  }
+  const lensBox = new THREE.Box3();
+  const lensPoint = new THREE.Vector3();
+  function lensMesh(mesh) {
+    if (!mesh) return false;
+    try {
+      mesh.updateWorldMatrix(true, true);
+      lensBox.setFromObject(mesh);
+    } catch (err) {
+      return false;
+    }
+    if (lensBox.isEmpty()) return false;
+    lensBox.clampPoint(camera.position, lensPoint);
+    return lensPoint.distanceTo(camera.position) < 6.5;
+  }
   function openingHazards(race) {
     const player = race.player;
     const opening = !!player && (race.phase === "countdown" || (race.phase === "race" && (race.time || 0) < 5));
@@ -2209,7 +2290,16 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       } else if (bit.kind !== "sweeper" && bit.kind !== "arch") bit.mesh.visible = true;
       if (!bit.mesh.visible) continue;
       const sample = hazardSample(race, bit, player);
-      const hide = opening && (hazardNear(race, bit, player) || sample.area > 0.2 || sample.blocks);
+      const closeLens = lensNear(race, bit) || lensMesh(bit.mesh);
+      let hugeBar = false;
+      if (bit.kind === "sweeper" || bit.kind === "spinner") {
+        const body = bit.kind === "sweeper" ? race.sweepers[bit.index] : race.spinners[bit.index];
+        const wide = body && ((body.halfLen || 0) > 8 || (body.len || 0) > 6);
+        if (body && wide) {
+          hugeBar = Math.hypot(camera.position.x - body.x, camera.position.z - body.z) < 22;
+        }
+      }
+      const hide = (opening && (hazardNear(race, bit, player) || sample.blocks)) || sample.area > 0.2 || closeLens || hugeBar;
       if (hide) bit.mesh.visible = false;
       else {
         cover = Math.max(cover, sample.area);
@@ -2406,7 +2496,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       const scale = sweepMeshes[i].scale.x || 1;
       sweepMeshes[i].visible = (race.planetN || hazardPlanet) === 1 || !!s.gateBar;
       sweepMeshes[i].position.set(s.x, s.y - 0.75 * scale, s.z);
-      if (sweepMeshes[i].userData.mixer) sweepMeshes[i].userData.mixer.update(dt);
+      if (sweepMeshes[i].userData.mixer && !sweepMeshes[i].userData.parked) sweepMeshes[i].userData.mixer.update(dt);
     }
     for (let i = 0; i < bumperMeshes.length; i++) {
       const mesh = bumperMeshes[i];
@@ -2818,11 +2908,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     peelCamera(race);
     openingHazards(race);
     clearClouds(race.player);
-    if (race.player) {
-      holdPitch(race.player.pos.x, race.player.pos.y + 1.2, race.player.pos.z);
-      camera.lookAt(race.player.pos.x, race.player.pos.y + 1.2, race.player.pos.z + 4);
-      camera.updateMatrixWorld(true);
-    }
+    if (race.player && (race.phase === "race" || race.phase === "countdown")) frameBuddy(race.player, race);
     sky.position.copy(camera.position);
     heavens.position.copy(camera.position);
     planet.rotation.y = (race.time || 0) * 0.08;
@@ -3049,6 +3135,105 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     }
   }
 
+  const hiddenSlope = [];
+  function frameBuddy(player, race) {
+    const lookX = player.pos.x;
+    const lookY = player.pos.y + 1.15;
+    const lookZ = player.pos.z;
+    const ship = race && race.shipRound && race.course && race.course.ship;
+    let dirX = Math.sin(state.yaw || 0);
+    let dirZ = Math.cos(state.yaw || 0);
+    if (ship) {
+      const dx = ship.x - lookX;
+      const dz = ship.z - lookZ;
+      const len = Math.hypot(dx, dz);
+      if (len > 3) {
+        dirX = dx / len;
+        dirZ = dz / len;
+      }
+    }
+    const cap = cfg.defaultPitch + 0.16;
+    let back = state.portrait ? (cfg.camDistPortrait || 8.6) : (cfg.camDist || 9.2);
+    let camX = lookX - dirX * back;
+    let camZ = lookZ - dirZ * back;
+    let camY = lookY + Math.tan(cfg.defaultPitch) * back;
+    const lift = (x, z, y) => {
+      const floor = groundAtSafe(x, z);
+      return floor != null && y < floor + 1.5 ? floor + 1.55 : y;
+    };
+    camY = lift(camX, camZ, camY);
+    let rise = camY - lookY;
+    if (rise > Math.tan(cap) * back) {
+      back = Math.max(back, rise / Math.tan(cap));
+      camX = lookX - dirX * back;
+      camZ = lookZ - dirZ * back;
+      camY = lift(camX, camZ, camY);
+      rise = camY - lookY;
+      if (rise > Math.tan(cap) * back) {
+        back = rise / Math.tan(cap);
+        camX = lookX - dirX * back;
+        camZ = lookZ - dirZ * back;
+      }
+    }
+    camera.position.set(camX, camY, camZ);
+    camera.lookAt(lookX + dirX * 1.6, lookY, lookZ + dirZ * 1.6);
+    camera.updateMatrixWorld(true);
+    const horiz = Math.hypot(camera.position.x - lookX, camera.position.z - lookZ) || 1;
+    state.lookPitch = Math.atan2(camera.position.y - lookY, horiz);
+    state.pitchCap = cap;
+    state.camBack = horiz;
+    clearSlope(player);
+  }
+  let slopeMeshes = null;
+  function slopeList() {
+    if (slopeMeshes) return slopeMeshes;
+    slopeMeshes = [];
+    scene.traverse((obj) => {
+      if (!obj.isMesh || !obj.matrixWorld || !obj.geometry) return;
+      slopeMeshes.push(obj);
+    });
+    return slopeMeshes;
+  }
+  function hideSlopeMesh(obj, seen) {
+    if (!obj || !obj.visible || seen.has(obj)) return;
+    let node = obj;
+    while (node) {
+      if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow)) return;
+      node = node.parent;
+    }
+    obj.visible = false;
+    hiddenSlope.push(obj);
+    seen.add(obj);
+    state.slopeOnRay = true;
+  }
+  function clearSlope(player) {
+    for (let i = 0; i < hiddenSlope.length; i++) hiddenSlope[i].visible = true;
+    hiddenSlope.length = 0;
+    state.slopeOnRay = false;
+    const seen = new Set();
+    const meshes = slopeList();
+    camDir.set(player.pos.x - camera.position.x, player.pos.y + 1.1 - camera.position.y, player.pos.z - camera.position.z);
+    const dist = camDir.length();
+    if (dist > 0.6) {
+      camDir.multiplyScalar(1 / dist);
+      camRay.set(camera.position, camDir);
+      camRay.far = Math.max(0.4, dist - 1.4);
+      let hits = [];
+      try { hits = camRay.intersectObjects(meshes, false); } catch (err) { hits = []; }
+      for (let i = 0; i < hits.length && hiddenSlope.length < 8; i++) hideSlopeMesh(hits[i].object, seen);
+    }
+    lensPoint.set(camera.position.x, camera.position.y, camera.position.z);
+    for (let i = 0; i < meshes.length && hiddenSlope.length < 8; i++) {
+      const obj = meshes[i];
+      if (!obj.visible || !obj.userData.floor) continue;
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      try {
+        obj.updateWorldMatrix(true, false);
+        lensBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+      } catch (err) { continue; }
+      if (lensBox.containsPoint(lensPoint)) hideSlopeMesh(obj, seen);
+    }
+  }
   function holdPitch(lookX, lookY, lookZ) {
     const cap = cfg.defaultPitch + 0.16;
     let dx = camera.position.x - lookX;
@@ -3654,7 +3839,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     showBuddy,
     hideBuddy,
     view() {
-      const p = visuals[0] && visuals[0].group.position;
+      const p = new THREE.Vector3();
+      if (visuals[0] && visuals[0].group) visuals[0].group.getWorldPosition(p);
       const floor = groundAtSafe(camera.position.x, camera.position.z);
       let minSolid = 99;
       let solidName = "";
@@ -3694,6 +3880,28 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         lookPitch: state.lookPitch || 0,
         pitchCap: state.pitchCap || cfg.defaultPitch + 0.16,
         cloudCover: state.cloudCover || 0,
+        camBack: state.camBack || 0,
+        slopeOnRay: !!state.slopeOnRay,
+        buddyOn: (() => {
+          const buddy = visuals[0] && visuals[0].group;
+          if (!buddy) return false;
+          const h = renderer.domElement.clientHeight || 844;
+          const wp = new THREE.Vector3();
+          const sc = new THREE.Vector3(1, 1, 1);
+          buddy.getWorldPosition(wp);
+          buddy.getWorldScale(sc);
+          const feet = new THREE.Vector4(wp.x, wp.y, wp.z, 1);
+          const head = new THREE.Vector4(wp.x, wp.y + 1.35 * Math.max(0.35, Math.abs(sc.y)), wp.z, 1);
+          feet.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+          head.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+          if (feet.w <= 0) return false;
+          const fy = feet.y / feet.w;
+          const hy = head.w > 0 ? head.y / head.w : fy;
+          const fx = feet.x / feet.w;
+          state.buddyPx = Math.abs(hy - fy) * 0.5 * h;
+          return Math.abs(fx) < 0.92 && Math.abs(fy) < 0.92;
+        })(),
+        buddyPx: state.buddyPx || 0,
         draws: frameStats.calls,
         triangles: frameStats.triangles,
       };

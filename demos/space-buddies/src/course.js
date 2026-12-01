@@ -610,9 +610,9 @@ export function createCourse(cfg) {
     openDoor,
     spawns,
     crateSpawns: [
-      { x: -18, y: 0.4, z: zz(34) },
-      { x: 18, y: 0.4, z: zz(46) },
-      { x: -20, y: 0.5, z: zz(108) },
+      { x: -32, y: 0.4, z: zz(58) },
+      { x: 32, y: 0.4, z: zz(78) },
+      { x: -30, y: 0.5, z: zz(124) },
     ],
     ship,
     endZ: ship.z,

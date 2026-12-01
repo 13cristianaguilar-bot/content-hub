@@ -568,11 +568,31 @@ function missFooting(race, r) {
     const gap = gaps[g];
     if ((r.pos.x - gap.x) ** 2 + (r.pos.z - gap.z) ** 2 < gap.r * gap.r) inGap = true;
   }
-  if (inLava || floorGone || inGap || race.kind === "crown" || (race.collapseZ != null && r.pos.z < race.collapseZ + 4)) r.hazardAt = race.time;
+  const marked = inLava || floorGone || inGap || race.kind === "crown" || (race.collapseZ != null && r.pos.z < race.collapseZ + 4);
+  if (floorGone) r.hitCause = "tile";
+  if (marked) r.hazardAt = race.time;
   race.edgeFalls.total++;
-  if (!(race.time - (r.hazardAt || -99) < 2)) race.edgeFalls.bare++;
+  const freshHit = race.time - (r.hazardAt || -99) < 2;
+  const fallCause = floorGone ? "tile" : (freshHit && r.hitCause ? r.hitCause : "");
+  if (!fallCause && !marked) race.edgeFalls.bare++;
   if (r.isPlayer) race.events.push({ t: "fall", id: r.id });
   if (race.kind === "survival" && race.phase === "race" && !r.eliminated && !r.qualified && !r.seated) {
+    const tagged = fallCause === "sweeper" || fallCause === "tile" || fallCause === "bump";
+    const bot = !r.isPlayer && r.useAI;
+    if (bot && race.survival && !tagged) {
+      if (!fallCause && !marked) race.edgeFalls.bare = Math.max(0, race.edgeFalls.bare - 1);
+      const s = race.survival;
+      r.pos.x = s.homeX == null ? s.x : s.homeX;
+      r.pos.z = s.homeZ == null ? s.z : s.homeZ;
+      const foot = groundAt(race.course, r.pos.x, r.pos.z);
+      r.pos.y = foot ? foot.y : (s.y || 0);
+      r.vel.x = 0;
+      r.vel.y = 0;
+      r.vel.z = 0;
+      r.grounded = true;
+      r.airStuck = 0;
+      return;
+    }
     r.eliminated = true;
     r.fell = true;
     if (!race.fallers) race.fallers = [];
@@ -583,7 +603,9 @@ function missFooting(race, r) {
     r.vel.y = 0;
     r.vel.z = 0;
     r.grounded = false;
-    race.events.push({ t: "fallout", id: r.id, name: r.isPlayer ? "YOU" : "BUDDY" });
+    if (!race.fallCauses) race.fallCauses = [];
+    race.fallCauses.push({ id: r.id, cause: fallCause, t: race.time, bot: !r.isPlayer, x: r.pos.x, z: r.pos.z, y: r.pos.y });
+    race.events.push({ t: "fallout", id: r.id, name: r.isPlayer ? "YOU" : "BUDDY", cause: fallCause });
     if (r.isPlayer && race.feel) {
       race.feel.dies++;
       pushMark(race.feel, r.pos.x, r.pos.z, "die");
@@ -591,6 +613,21 @@ function missFooting(race, r) {
     return;
   }
   doRespawn(race, r);
+}
+
+function clampBeforeDive(race, spot) {
+  if (!spot) return spot;
+  const holes = (race.course && race.course.holes) || [];
+  for (let i = 0; i < holes.length; i++) {
+    const h = holes[i];
+    if (!h.dive) continue;
+    const lip = h.z - h.rz;
+    if (spot.z > lip && Math.abs(spot.x - h.x) < h.rx + 0.4) {
+      const under = groundAt(race.course, h.x, lip - 1.4);
+      return { x: h.x, y: under ? under.y : spot.y, z: lip - 1.4 };
+    }
+  }
+  return spot;
 }
 
 function clampBeforeGate(race, z0, spot) {
@@ -675,6 +712,7 @@ function doRespawn(race, r) {
       spot = { x: spot.x, y: under.y, z: spot.z };
     }
     spot = clampBeforeGate(race, r.pos.z, spot);
+    if (r.isPlayer && r.sliding <= 0) spot = clampBeforeDive(race, spot);
   }
   spot = stableRespawn(race, spot);
   if (!spot) return;
@@ -914,8 +952,9 @@ function integrate(race, r, wish, dt) {
 
   if (r.sliding > 0) {
     r.sliding -= dt;
-    r.vel.x = r.dashX * cfg.diveDashSpeed;
-    r.vel.z = r.dashZ * cfg.diveDashSpeed;
+    const dashScale = !r.isPlayer && race.planetN === 1 && !cfg.quick ? 0.5 : 1;
+    r.vel.x = r.dashX * cfg.diveDashSpeed * dashScale;
+    r.vel.z = r.dashZ * cfg.diveDashSpeed * dashScale;
     // A little steering so the slide is not a blind commit.
     r.vel.x += wish.x * 10 * dt;
     r.vel.z += wish.z * 10 * dt;
@@ -925,7 +964,8 @@ function integrate(race, r, wish, dt) {
   } else {
     r.vel.x += wish.x * cfg.airAccel * dt + windX * dt * 0.6;
     r.vel.z += wish.z * cfg.airAccel * dt;
-    const cap = r.diving ? cfg.diveDashSpeed : r.boost > 0 ? cfg.padForward + maxSp : maxSp * 1.18;
+    const pace = !r.isPlayer && race.planetN === 1 && !cfg.quick ? 0.5 : 1;
+    const cap = r.diving ? cfg.diveDashSpeed * pace : r.boost > 0 ? (cfg.padForward + maxSp) * pace : maxSp * 1.18;
     if (r.boost > 0) r.boost -= dt;
     const h = hypot(r.vel.x, r.vel.z);
     if (h > cap) {
@@ -990,6 +1030,19 @@ function integrate(race, r, wish, dt) {
     r.pos.z += r.vel.z * hdt;
     resolveSolids(race, r);
     if (wasGrounded) keepOnRim(race, r);
+    if (r.isPlayer && r.sliding <= 0 && !r.diving) {
+      const holes = (race.course && race.course.holes) || [];
+      for (let hi = 0; hi < holes.length; hi++) {
+        const h = holes[hi];
+        if (!h.dive) continue;
+        if (Math.abs(r.pos.x - h.x) > h.rx + 2) continue;
+        const lip = h.z - h.rz;
+        if (r.pos.z > lip && prevZ < lip + 0.4) {
+          r.pos.z = lip - 0.5;
+          r.vel.z = Math.min(0, r.vel.z);
+        }
+      }
+    }
   }
   const speedAfter = hypot(r.vel.x, r.vel.z);
   if (r.isPlayer && race.feel && r.grounded && r.sliding <= 0) {
@@ -1120,8 +1173,24 @@ function integrate(race, r, wish, dt) {
   if (supported) r.airStuck = 0;
   else r.airStuck = (r.airStuck || 0) + dt;
   if (r.airStuck > 3) {
-    r.airStuck = 0;
-    missFooting(race, r);
+    const home = race.kind === "survival" && race.survival;
+    const hx = home ? (race.survival.homeX == null ? race.survival.x : race.survival.homeX) : 0;
+    const hz = home ? (race.survival.homeZ == null ? race.survival.z : race.survival.homeZ) : 0;
+    const hr = home ? (race.survival.homeR || 8) : 0;
+    const knocked = r.hitCause && race.time - (r.hazardAt || -99) < 1.2;
+    const overHome = home && !r.isPlayer && (r.pos.x - hx) ** 2 + (r.pos.z - hz) ** 2 < hr * hr && !knocked;
+    if (overHome) {
+      const foot = groundAt(race.course, r.pos.x, r.pos.z);
+      if (foot) {
+        r.pos.y = foot.y;
+        r.vel.y = 0;
+        r.grounded = true;
+        r.airStuck = 0;
+      } else missFooting(race, r);
+    } else {
+      r.airStuck = 0;
+      missFooting(race, r);
+    }
   }
   shoveFree(race, r);
   noteTunnel(race, r);
@@ -1157,6 +1226,9 @@ export function bandSpeed(race, r) {
   else if (gap < -2) mul = 1.07;
   else if (gap > 8) mul = 0.88;
   else if (gap > 3.5) mul = 0.94;
+  if (race.planetN === 1 && !race.cfg.quick) {
+    mul = gap > 4 ? 0.76 : 0.8;
+  }
   return Math.min(cap, base * mul);
 }
 
@@ -1210,11 +1282,22 @@ export function botWish(race, r, dt) {
     target = { x: ship.x, z: ship.z - 4, y: ship.y, gap: false };
   } else if (race.kind === "gate" && race.gate && race.gate.z - r.pos.z < 22) {
     target = { x: race.gate.x || 0, z: race.gate.z, y: race.gate.y || target.y, gap: false };
+  } else if (race.kind === "survival" && race.survival) {
+    const home = race.survival;
+    const hx = home.homeX == null ? home.x : home.homeX;
+    const hz = home.homeZ == null ? home.z : home.homeZ;
+    const hr = home.homeR || 8;
+    const knocked = r.hitCause && race.time - (r.hazardAt || -99) < 1.2;
+    const orbit = knocked ? 0 : Math.min(2.4, hr * 0.28);
+    target = {
+      x: hx + Math.sin(race.time * 0.45 + r.id) * orbit,
+      z: hz + Math.cos(race.time * 0.38 + r.id) * orbit,
+      y: r.pos.y,
+      gap: false,
+    };
   } else if (race.kind === "survival") {
     const wobble = Math.sin(race.time * 0.6 + r.id) * 1.1;
-    const sx = ((r.id % 4) - 1.5) * 2.1 + wobble;
-    const sz = r.pos.z;
-    target = { x: sx, z: sz, y: r.pos.y, gap: false };
+    target = { x: ((r.id % 4) - 1.5) * 2.1 + wobble, z: r.pos.z, y: r.pos.y, gap: false };
   }
   const lane = heldCrown ? 0 : (r.lane == null ? ((r.id % 5) - 2) * 0.85 : r.lane);
   const spread = r.pos.y > 5.5 ? lane * 0.55 : lane;
@@ -1252,11 +1335,17 @@ export function botWish(race, r, dt) {
   if (inWind(race, r)) dx -= 2.4 * p.skill;
 
   const prefer = r.laneSign || 1;
+  const dodgeOf = (salt) => {
+    if (race.planetN !== 1 || race.cfg.quick) return p.skill;
+    const bucket = Math.floor((race.time || 0) * 2);
+    const n = (r.id * 13 + salt + bucket * 7) % 10;
+    return n < 8 ? p.skill * 0.05 : p.skill * 0.4;
+  };
   for (const s of race.spinners) {
     const dzs = s.z - r.pos.z;
     if (dzs > -0.2 && dzs < 7 && Math.abs(s.x - r.pos.x) < 2.2) {
       const side = Math.abs(r.pos.x - s.x) > 1.5 ? (r.pos.x >= s.x ? 1 : -1) : prefer;
-      dx += side * 3.2 * p.skill;
+      dx += side * 3.2 * dodgeOf(1);
     }
   }
   for (const sw of race.sweepers) {
@@ -1266,7 +1355,7 @@ export function botWish(race, r, dt) {
         // Jump the low bar.
       } else {
         const side = Math.abs(r.pos.x - sw.x) > 1.5 ? (r.pos.x >= sw.x ? 1 : -1) : prefer;
-        dx += side * 3 * p.skill;
+        dx += side * 3 * dodgeOf(2);
       }
     }
   }
@@ -1275,7 +1364,7 @@ export function botWish(race, r, dt) {
     const dzg = g.z - r.pos.z;
     if (dzg > -0.5 && dzg < 7 && Math.abs(g.x - r.pos.x) < 2.4) {
       const side = Math.abs(r.pos.x - g.x) > 1.5 ? (r.pos.x >= g.x ? 1 : -1) : prefer;
-      dx += side * 4.2 * p.skill;
+      dx += side * 4.2 * dodgeOf(3);
     }
   }
   for (const roller of race.rollers) {
@@ -1289,7 +1378,7 @@ export function botWish(race, r, dt) {
     const bobX = pdl.bobX == null ? pdl.x : pdl.bobX;
     if (dzp > -1 && dzp < 8 && Math.abs(bobX - r.pos.x) < 2.6) {
       const side = Math.abs(r.pos.x - bobX) > 1.5 ? (r.pos.x >= bobX ? 1 : -1) : prefer;
-      dx += side * 3.6 * p.skill;
+      dx += side * 3.6 * dodgeOf(4);
     }
   }
   if (!heldCrown) {
@@ -1354,7 +1443,12 @@ export function botWish(race, r, dt) {
   const shelf = groundAt(race.course, r.pos.x, r.pos.z + 1.15);
   if (shelf && shelf.y > r.pos.y + 1.35 && shelf.y < r.pos.y + 2.15) grab = true;
   const flat = Math.abs((ty || r.pos.y) - r.pos.y) < 0.45;
-  if (!heldCrown && r.grounded && flat && dz > 0.55 && r.diveCd <= 0 && race.rand() < 0.22 * dt * (p.skill || 0.5)) dive = true;
+  let nearGate = false;
+  for (let gi = 0; gi < race.sweepers.length; gi++) {
+    const sw = race.sweepers[gi];
+    if (sw.gateBar && sw.z - r.pos.z > 0 && sw.z - r.pos.z < 8) nearGate = true;
+  }
+  if (!nearGate && !heldCrown && r.grounded && flat && dz > 0.55 && r.diveCd <= 0 && race.rand() < 0.22 * dt * (p.skill || 0.5)) dive = true;
   return { x: dx, z: dz, jump, dive, grab };
 }
 
@@ -1482,7 +1576,8 @@ function hazards(race, dt) {
         r.bumpCd = cfg.bumperCooldown;
         r.controlLock = Math.max(r.controlLock, 0.12);
         r.hazardAt = race.time;
-        race.events.push({ t: "bump", id: r.id, big: true, obstacle: true, x: r.pos.x, z: r.pos.z });
+        r.hitCause = "bump";
+        race.events.push({ t: "bump", id: r.id, big: true, obstacle: true, x: r.pos.x, z: r.pos.z, cause: "bump" });
         if (r.isPlayer) race.shake = Math.max(race.shake, 0.28);
       }
     }
@@ -1544,8 +1639,9 @@ function hazards(race, dt) {
       if (dy > 1.35 || dy < -3.4) continue;
       const face = pad.face != null ? pad.face : hypot(r.vel.x, r.vel.z) > 0.4 ? Math.atan2(r.vel.x, r.vel.z) : 0;
       r.vel.y = cfg.padUp;
-      r.vel.x = Math.sin(face) * cfg.padForward;
-      r.vel.z = Math.cos(face) * cfg.padForward;
+      const padPace = !r.isPlayer && race.planetN === 1 && !cfg.quick ? 0.5 : 1;
+      r.vel.x = Math.sin(face) * cfg.padForward * padPace;
+      r.vel.z = Math.cos(face) * cfg.padForward * padPace;
       r.grounded = false;
       r.platformId = null;
       r.ungroundT = 0.12;
@@ -1616,7 +1712,7 @@ function hazards(race, dt) {
           r.diving = false;
           continue;
         }
-        if (dz > 0 && dz < 2.6 && Math.abs(r.pos.x - sw.x) < bar + 0.35) {
+        if (dz > 0 && dz < 2.6 && Math.abs(r.pos.x - sw.x) < bar + 0.35 && r.pos.y < sw.y + 0.95) {
           r.vel.x = 0;
           r.vel.y = Math.min(r.vel.y, 0);
           r.vel.z = -6;
@@ -1634,6 +1730,7 @@ function hazards(race, dt) {
       if (r.pos.y > sw.y + 0.55) continue;
       if (r.sliding > 0 && sw.height > 0.8) continue;
       const dir = Math.cos(race.time * sw.speed + sw.z) >= 0 ? 1 : -1;
+      r.hitCause = "sweeper";
       knock(race, r, dir * 8, 3.5, 3.2);
     }
   }
@@ -1957,9 +2054,54 @@ function finishRound(race) {
   race.events.push({ t: race.player.qualified ? "roundwin" : "eliminated" });
 }
 
+function keepSurvivalBots(race) {
+  if (race.kind !== "survival" || !race.survival) return;
+  const s = race.survival;
+  const hx = s.homeX == null ? s.x : s.homeX;
+  const hz = s.homeZ == null ? s.z : s.homeZ;
+  const hr = s.homeR || 8;
+  for (const r of race.racers) {
+    if (!r.useAI || r.eliminated || r.seated) continue;
+    const dx0 = r.pos.x - hx;
+    const dz0 = r.pos.z - hz;
+    const dist0 = Math.hypot(dx0, dz0);
+    const offArena = dist0 > hr * 0.98 || r.pos.y < (s.y || 0) - 1.2;
+    const knockedOff = offArena && (r.hitCause === "sweeper" || r.hitCause === "tile" || r.hitCause === "bump");
+    if (knockedOff) continue;
+    const dx = r.pos.x - hx;
+    const dz = r.pos.z - hz;
+    const dist = Math.hypot(dx, dz) || 0.001;
+    if (dist < hr * 0.72) continue;
+    const nx = dx / dist;
+    const nz = dz / dist;
+    const outward = r.vel.x * nx + r.vel.z * nz;
+    if (outward > 0) {
+      r.vel.x -= nx * outward;
+      r.vel.z -= nz * outward;
+    }
+    if (dist > hr * 0.86) {
+      r.pos.x = hx + nx * hr * 0.86;
+      r.pos.z = hz + nz * hr * 0.86;
+    }
+    const foot = groundAt(race.course, r.pos.x, r.pos.z);
+    if (foot && r.pos.y > foot.y + 2.4) {
+      r.pos.y = foot.y;
+      r.vel.y = 0;
+      r.grounded = true;
+      r.airStuck = 0;
+    }
+  }
+}
+
 function updateSurvival(race, dt) {
   if (race.kind !== "survival" || race.phase !== "race" || !race.survival) return;
   const s = race.survival;
+  const grace = s.grace == null ? 8 : s.grace;
+  if ((race.time || 0) < grace) {
+    s.speed = s.baseSpeed || 0.7;
+    s.angle += s.speed * dt;
+    return;
+  }
   const gear = 1 + Math.floor((race.time || 0) / 10);
   s.speed = 0.65 + gear * 0.4;
   s.angle += s.speed * dt;
@@ -1976,7 +2118,9 @@ function updateSurvival(race, dt) {
     if (dx * dx + dz * dz > 1.15 * 1.15) continue;
     if (Math.abs(r.pos.y - s.y) > 1.7) continue;
     const mag = Math.hypot(px, pz) || 1;
-    knock(race, r, (px / mag) * 14, (pz / mag) * 14, 3.6);
+    r.hitCause = "sweeper";
+    const push = r.isPlayer ? 14 : 36;
+    knock(race, r, (px / mag) * push, (pz / mag) * push, r.isPlayer ? 3.6 : 1.4);
     r.hazardAt = race.time;
   }
   if (s.nextDrop == null) s.nextDrop = 8;
@@ -1997,7 +2141,10 @@ function updateSurvival(race, dt) {
     s.pending.push({ x: pad.x, z: pad.z, rx: pad.rx + 0.2, rz: pad.rz + 0.2, at: race.time + 0.9 });
     for (const r of race.racers) {
       if (r.eliminated) continue;
-      if (Math.hypot(r.pos.x - pad.x, r.pos.z - pad.z) < pad.rx + 0.4) r.hazardAt = race.time;
+      if (Math.hypot(r.pos.x - pad.x, r.pos.z - pad.z) < pad.rx + 0.4) {
+      r.hazardAt = race.time;
+      r.hitCause = "tile";
+    }
     }
     break;
   }
@@ -2016,8 +2163,13 @@ function checkSurvival(race) {
   for (const r of race.racers) {
     if (r.eliminated || r.qualified) continue;
     if (r.pos.z < race.collapseZ - 0.3) {
+      const fresh = r.hitCause && race.time - (r.hazardAt || -99) < 2;
+      const tagged = fresh && (r.hitCause === "sweeper" || r.hitCause === "tile" || r.hitCause === "bump");
+      if (!r.isPlayer && race.survival && !tagged) continue;
       r.eliminated = true;
       r.fell = true;
+      if (!race.fallCauses) race.fallCauses = [];
+      race.fallCauses.push({ id: r.id, cause: r.hitCause, t: race.time, bot: !r.isPlayer });
       if (!race.fallers) race.fallers = [];
       if (r.isPlayer) {
         if (!race.fallers.includes("YOU")) race.fallers.push("YOU");
@@ -2084,14 +2236,22 @@ function checkQualify(race) {
   if (race.shipRound || race.phase !== "race") return;
   if (race.kind === "survival" || race.kind === "crown") return;
   if (!race.gate && race.finishZ == null) return;
+  const crossed = [];
   for (const r of race.racers) {
     if (r.qualified || r.eliminated || r.seated || r.rescue > 0) continue;
     if (!inFinishGate(race, r)) continue;
+    crossed.push(r);
+  }
+  crossed.sort((a, b) => (b.pos.z - (b.prevZ || b.pos.z)) - (a.pos.z - (a.prevZ || a.pos.z)));
+  for (const r of crossed) {
     if (race.qualifyN > 0 && race.qualCount >= race.qualifyN) break;
+    r.crossedAt = race.time;
     r.qualified = true;
     race.qualCount++;
     if (!race.finishOrder) race.finishOrder = [];
     race.finishOrder.push(r.id);
+    if (!race.qualTimes) race.qualTimes = [];
+    race.qualTimes.push(race.time);
     race.events.push({ t: "qualify", id: r.id });
   }
   if (race.qualifyN > 0 && race.qualCount >= race.qualifyN) closeHeat(race);
@@ -2249,13 +2409,14 @@ export function step(race, dt, input) {
     enemies(race, dt);
     board(race);
     shoveCrates(race);
-    if (race.kind === "survival" && race.phase === "race") {
-      const gust = Math.sin(race.time * 0.7) * 6;
+    if (race.kind === "survival" && race.phase === "race" && race.survival && race.time >= (race.survival.grace == null ? 8 : race.survival.grace)) {
+      const gust = Math.sin(race.time * 0.7) * 2.2;
       for (const r of race.racers) {
-        if (!r.eliminated && !r.seated) r.vel.x += gust * dt;
+        if (!r.eliminated && !r.seated && r.hitCause) r.vel.x += gust * dt;
       }
     }
     updateSurvival(race, dt);
+    keepSurvivalBots(race);
     checkQualify(race);
     checkSurvival(race);
     checkCrown(race, dt);

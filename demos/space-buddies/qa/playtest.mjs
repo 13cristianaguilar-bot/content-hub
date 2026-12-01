@@ -989,18 +989,13 @@ async function occludeJob(context, job) {
       for (const cp of sb.race.course.checkpoints || []) {
         if (Math.abs(player.pos.z - cp.z) < 14) checkpoint = true;
       }
-      const pool = [];
-      if (!player.eliminated) pool.push(player);
-      for (const r of sb.race.racers) {
-        if (r !== player && !r.seated && !r.eliminated) pool.push(r);
-      }
-      if (!pool.length) pool.push(player);
-      let buddySeen = !sb.sees;
+      const follow = (sb.race.racers || []).find((r) => r && r.id === view.followId) || null;
+      let buddySeen = false;
       let near = null;
-      for (const r of (pool.length ? pool : [player])) {
-        const p = sb.project ? sb.project(r.pos.x, r.pos.y + 1.1, r.pos.z) : null;
+      if (follow && sb.project) {
+        const p = sb.project(follow.pos.x, follow.pos.y + 1.1, follow.pos.z);
+        near = p;
         if (p && p.w > 0 && p.z > -1 && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05) buddySeen = true;
-        if (p && (!near || Math.abs(p.x) + Math.abs(p.y) < Math.abs(near.x) + Math.abs(near.y))) near = p;
       }
       const fill = sb.flat ? sb.flat() : 0;
       return {
@@ -1051,12 +1046,13 @@ async function occludeJob(context, job) {
 async function occludeRun() {
   const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--disable-dev-shm-usage"] });
   const context = await browser.newContext({ ...contextOptions(PHONE), serviceWorkers: "block" });
+  const only = (process.argv.find((arg) => arg.startsWith("--only=")) || "").slice(7);
   const jobs = [
     { name: "occlude-sky", planet: 2, round: 0, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 90000, skipLobby: true },
     { name: "occlude-round2", planet: 1, round: 1, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 70000, skipLobby: true },
     { name: "occlude-survival", planet: 3, round: 0, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 70000, skipLobby: true },
     { name: "occlude-ship", planet: 1, round: 2, seed: 4, bot: "follow", qa: 4, feel: true, occlude: true, viewport: PHONE, wallMs: 70000, skipLobby: true },
-  ];
+  ].filter((job) => !only || job.name === "occlude-" + only);
   let ok = true;
   for (const job of jobs) {
     if (!await occludeJob(context, job)) ok = false;

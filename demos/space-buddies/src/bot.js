@@ -58,6 +58,18 @@ export function botWish(race, mode) {
     const t = race.time || 0;
     return { x: 0, z: 1, jump: (t % 0.7) < 0.12, dive: false, grab: false, holdJump: false };
   }
+  if (mode === "steer") {
+    const steered = botWish(race, "follow");
+    steered.dive = false;
+    const bars = (race.course && race.course.sweepers) || [];
+    for (let i = 0; i < bars.length; i++) {
+      const sw = bars[i];
+      if (!sw || !sw.gateBar) continue;
+      const dzb = sw.z - p.pos.z;
+      if (dzb > 2.4 && dzb < 3.8) steered.jump = true;
+    }
+    return steered;
+  }
   if (mode === "spam") {
     const t = race.time || 0;
     return { x: 0, z: 0, jump: Math.floor(t * 7) % 2 === 0, dive: Math.floor(t * 5) % 2 === 0, grab: false, holdJump: false };
@@ -83,8 +95,8 @@ export function botWish(race, mode) {
     tz = race.crown.z;
   } else if (race.kind === "survival" && race.survival) {
     const s = race.survival;
-    tx = s.x + 12;
-    tz = p.pos.x < 9 ? s.z - 4 : s.z + 12;
+    tx = s.homeX == null ? s.x : s.homeX;
+    tz = s.homeZ == null ? s.z : s.homeZ;
   }
   let gateDive = false;
   let diveGap = false;

@@ -299,7 +299,6 @@ function applyRound() {
   race.cfg.collapseDelay = cfg.quick ? 2.5 : (race.kind === "gate" ? 1.2 : 4);
   race.windMul = planet === 2 ? 1.12 : planet === 3 ? 0.85 : 1;
   race.planetN = planet;
-  race.paceQualify = planet === 1 && race.kind === "gate" && !cfg.quick;
   if (planet === 2) {
     for (const roller of race.rollers) roller.speed *= roller.planetTuned ? 1 : 1.3;
     for (const plat of race.platforms) {
@@ -1118,7 +1117,7 @@ function updateHud(dt) {
     let holder = null;
     if (showCrown) holder = race.racers.find((r) => r.id === race.crownHolder && !r.eliminated) || null;
     const target = holder || { pos: race && race.crown ? { x: race.crown.x, y: race.crown.y || 0, z: race.crown.z } : { x: 0, y: 0, z: 0 } };
-    const seen = showCrown && world && world.project ? world.project(target.pos.x, target.pos.y + (holder ? 2.3 : 18), target.pos.z) : null;
+    const seen = showCrown && world && world.project ? world.project(target.pos.x, target.pos.y + (holder ? 2.6 : 42), target.pos.z) : null;
     const onScreen = !!(seen && seen.w > 0 && Math.abs(seen.x) < 0.9 && Math.abs(seen.y) < 0.88);
     crownMark.hidden = !(showCrown && holder && onScreen);
     crownArrow.hidden = !(showCrown && !onScreen);

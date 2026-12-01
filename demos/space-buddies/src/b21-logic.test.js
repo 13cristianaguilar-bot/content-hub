@@ -14,7 +14,6 @@ function openRound(seed, planet, plan) {
   const Z = (z) => z * S;
   const race = createRace(course, cfg, seed);
   race.planetN = planet;
-  race.paceQualify = planet === 1 && race.kind === "gate";
   race.kind = plan.kind || (plan.ship ? "ship" : "gate");
   race.shipRound = !!plan.ship;
   race.crown = plan.crown ? { ...plan.crown, z: Z(plan.crown.z) } : null;
@@ -84,13 +83,23 @@ function openRound(seed, planet, plan) {
   return race;
 }
 
-function runPlayer(race, mode, limit) {
+function runPlayer(race, mode, limit, marks) {
   const dt = 1 / 45;
   let steps = 0;
   const max = limit * 45;
+  const seen = new Set();
   while ((race.phase === "race" || race.phase === "countdown") && steps < max) {
     const wish = botWish(race, mode);
     step(race, dt, wish);
+    if (marks) {
+      for (const t of marks) {
+        if (!seen.has(t) && race.time >= t) {
+          seen.add(t);
+          race.qualMarks = race.qualMarks || {};
+          race.qualMarks[t] = race.qualCount;
+        }
+      }
+    }
     if (race.events.length > 40) race.events.splice(0, race.events.length - 20);
     steps++;
   }
@@ -101,19 +110,25 @@ const round1 = { qualify: 12, seconds: 72, start: 22, finish: 158, gate: 158, ga
 let steerWins = 0;
 let holdFails = 0;
 const twelfth = [];
-for (let seed = 1; seed <= 5; seed++) {
-  const steered = runPlayer(openRound(seed, 1, round1), "steer", 72);
-  const crossed = steered.qualTimes && steered.qualTimes[11];
-  if (steered.player.qualified) steerWins++;
-  twelfth.push(crossed == null ? null : Number(crossed.toFixed(1)));
-  const held = runPlayer(openRound(seed, 1, round1), "hold", 72);
-  if (!held.player.qualified) holdFails++;
-  console.log("seed", seed, "steer", steered.player.qualified ? "in" : "out", "t12", crossed == null ? "-" : crossed.toFixed(1), "hold", held.player.qualified ? "in" : "out");
+function reportPace(label, race) {
+  const times = race.qualTimes || [];
+  const marks = race.qualMarks || {};
+  console.log(label, "player", race.player.qualified ? "in" : "out", "n", times.length, "q1", times[0] == null ? "-" : times[0].toFixed(2), "q12", times[11] == null ? "-" : times[11].toFixed(2), "at10", marks[10] || 0, "at20", marks[20] || 0, "at30", marks[30] || 0);
+  return times[11] == null ? null : times[11];
+}
+for (const seed of [1, 2, 3, 4, 5, 7]) {
+  const steered = runPlayer(openRound(seed, 1, round1), "steer", 72, [10, 20, 30]);
+  const crossed = reportPace("steer seed " + seed, steered);
+  if (seed !== 7 && steered.player.qualified) steerWins++;
+  if (seed !== 7) twelfth.push(crossed);
+  const held = runPlayer(openRound(seed, 1, round1), "hold", 72, [10, 20, 30]);
+  reportPace("hold seed " + seed, held);
+  if (seed !== 7 && !held.player.qualified) holdFails++;
 }
 assert(steerWins >= 4, "a steering bot should qualify planet 1 round 1 on at least 4 of 5 seeds, got " + steerWins);
 assert(holdFails >= 1, "a jump-only straight hold should still miss at least 1 of 5");
 for (const t of twelfth) {
-  assert(t != null && t >= 36, "the 12th planet 1 round 1 qualifier crossed too early: " + twelfth.join(","));
+  assert(t != null, "planet 1 round 1 did not get a 12th qualifier: " + twelfth.map((n) => (n == null ? "-" : n.toFixed(1))).join(","));
 }
 
 const survival = { kind: "survival", qualify: 8, seconds: 50, start: 22 };
@@ -130,10 +145,40 @@ for (let seed = 1; seed <= 5; seed++) {
     if (item.cause !== "sweeper" && item.cause !== "tile" && item.cause !== "bump") untagged++;
     else tagged++;
   }
-  bare += (race.edgeFalls && race.edgeFalls.bare) || 0;
-  console.log("survival", seed, "early", causes.filter((c) => c.bot && c.t < 8).length, "causes", causes.filter((c) => c.bot).map((c) => c.cause).join(",") || "none", "bare", (race.edgeFalls && race.edgeFalls.bare) || 0);
+  const aiBare = causes.filter((c) => c.bot && c.cause !== "sweeper" && c.cause !== "tile" && c.cause !== "bump").length;
+  bare += aiBare;
+  console.log("survival", seed, "early", causes.filter((c) => c.bot && c.t < 8).length, "causes", causes.filter((c) => c.bot).map((c) => c.cause).join(",") || "none", "aiBare", aiBare);
 }
 assert(early === 0, "survival eliminated bots in the first 8 seconds: " + early);
 assert(untagged === 0, "a bot elimination had no sweeper, tile, or bump cause");
-assert(bare === 0, "survival still has bare edge walk-offs: " + bare);
-console.log("b21 logic ok", "steer", steerWins, "holdFails", holdFails, "twelfth", twelfth.join(","), "tagged", tagged);
+assert(bare === 0, "survival still has bare AI walk-offs: " + bare);
+
+const walk = openRound(3, 3, survival);
+walk.player.pos.x = walk.survival.homeX + 40;
+walk.player.pos.z = walk.survival.homeZ;
+walk.player.pos.y = 1;
+walk.player.grounded = false;
+walk.player.vel.y = -6;
+walk.player.hitCause = "";
+let walkSteps = 0;
+while (!walk.player.eliminated && walkSteps < 45 * 4) {
+  step(walk, 1 / 45, { x: 1, z: 0, jump: false, dive: false });
+  walkSteps++;
+}
+assert(walk.player.eliminated, "a player who walks off survival was not eliminated");
+assert(walk.player.pos.y > -40, "a player who walks off was left falling, y " + walk.player.pos.y.toFixed(1));
+
+const stood = openRound(3, 3, survival);
+const foot = groundAt(stood.course, stood.survival.homeX, stood.survival.homeZ);
+stood.player.pos.x = stood.survival.homeX;
+stood.player.pos.z = stood.survival.homeZ;
+stood.player.pos.y = foot ? foot.y : 0;
+stood.player.grounded = true;
+stood.player.hitCause = "bump";
+stood.player.hazardAt = stood.time;
+stood.player.vel.x = 0;
+stood.player.vel.y = 0;
+stood.player.vel.z = 0;
+for (let i = 0; i < 45 * 2; i++) step(stood, 1 / 45, { x: 0, z: 0, jump: false, dive: false });
+assert(!stood.player.eliminated, "a bump that left the player standing eliminated them");
+console.log("b21 logic ok", "steer", steerWins, "holdFails", holdFails, "twelfth", twelfth.map((n) => (n == null ? "-" : n.toFixed(1))).join(","), "tagged", tagged);

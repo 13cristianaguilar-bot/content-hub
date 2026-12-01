@@ -577,7 +577,7 @@ button { font-family: inherit; touch-action: manipulation; }
   </div>
 </div>
 <script src="ui/sb-ui.js"></script>
-    <script src="game.js?v=103"></script>
+    <script src="game.js?v=104"></script>
 <style>
 #cine-skip { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; pointer-events: auto; }
 #settings .sb-card { max-height: calc(100vh - 36px); overflow: auto; }
@@ -682,7 +682,7 @@ button { font-family: inherit; touch-action: manipulation; }
 #crown-mark b { font-size: 18px; line-height: 1; }
 #crown-mark i { display: block; width: 46px; height: 8px; border-radius: 99px; background: #1e2440; overflow: hidden; }
 #crown-mark i::before { content: ""; display: block; height: 100%; width: var(--hold, 0%); background: #ff6b6b; }
-#crown-arrow { width: 36px; height: 36px; display: grid; place-items: center; font-size: 18px; }
+#crown-arrow { width: 64px; height: 64px; display: grid; place-items: center; font-size: 32px; z-index: 40; border: 3px solid #1e2440; }
 #timer.is-low { animation: timerPulse 0.45s steps(2, end) infinite; }
 #timer.is-low b { color: #ff6b6b; }
 @keyframes timerPulse { 50% { transform: scale(1.06); } }

@@ -168,6 +168,7 @@ function scatter(scene, gltf, gradientMap, spots, override, wind) {
       mesh.setMatrixAt(i, dummy.matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.userData.openingWall = true;
     scene.add(mesh);
   }
   const shadow = new THREE.InstancedMesh(
@@ -341,6 +342,7 @@ export function placeMeadowDressing(scene, course, gradientMap, gltfs) {
       dot.rotation.y = i;
       hero.add(dot);
     });
+    hero.userData.openingWall = true;
     scene.add(hero);
   }
 

@@ -994,6 +994,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     lava = placeProp(gltfs.lava, course.crater.x, course.crater.y, course.crater.z, 0, course.crater.r / 3);
   }
   const hazardViews = [];
+  let openingWalls = null;
   function markHazard(root) {
     root.userData.skipCam = true;
     root.traverse((node) => { node.userData.skipCam = true; });
@@ -1072,6 +1073,21 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       }
     }
   }
+  const routeLine = (course.routes && course.routes[0]) || course.waypoints || [];
+  function onRacingLine(x, z) {
+    for (let i = 0; i < routeLine.length - 1; i++) {
+      const a = routeLine[i];
+      const b = routeLine[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len2 = dx * dx + dz * dz || 1;
+      let t = ((x - a.x) * dx + (z - a.z) * dz) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const dist = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+      if (dist < 5.5) return true;
+    }
+    return false;
+  }
   const curbCream = new THREE.MeshToonMaterial({ color: 0xfff6e5, gradientMap: TOON_MAP });
   const curbCoral = new THREE.MeshToonMaterial({ color: 0xff6b6b, gradientMap: TOON_MAP });
   for (const pad of course.floors) {
@@ -1082,7 +1098,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       for (let i = 0; i < posts; i++) {
         const along = (i / (posts - 1) - 0.5) * pad.rz * 1.4;
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.85, 0.38), side < 0 ? curbCream : curbCoral);
-        post.position.set(pad.x + side * (pad.rx + 1.8), pad.y + 0.42, pad.z + along);
+        post.position.set(pad.x + side * (pad.rx + 2.4), pad.y + 0.42, pad.z + along);
+        if (onRacingLine(post.position.x, post.position.z)) continue;
         post.castShadow = false;
         scene.add(post);
       }
@@ -1101,7 +1118,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         const sideZ = bit.ax;
         for (const side of [-1, 1]) {
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.62, 0.32), side < 0 ? curbCream : curbCoral);
-          post.position.set(bit.x + side * sideX * (bit.rx + 1.7), bit.y + 0.31, bit.z + side * sideZ * (bit.rx + 1.7));
+          post.position.set(bit.x + side * sideX * (bit.rx + 2.2), bit.y + 0.31, bit.z + side * sideZ * (bit.rx + 2.2));
+          if (onRacingLine(post.position.x, post.position.z)) continue;
           post.castShadow = false;
           scene.add(post);
         }
@@ -1111,7 +1129,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     if (pad.rx < 4 || pad.rx >= 10 || pad.zone === "ship") continue;
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.62, 0.32), side < 0 ? curbCream : curbCoral);
-      post.position.set(pad.x + side * (pad.rx + 1.7), pad.y + 0.31, pad.z);
+      post.position.set(pad.x + side * (pad.rx + 2.2), pad.y + 0.31, pad.z);
+      if (onRacingLine(post.position.x, post.position.z)) continue;
       post.castShadow = false;
       scene.add(post);
     }
@@ -1193,6 +1212,19 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     new THREE.CylinderGeometry(0.55, 0.9, 28, 10, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
+  const crownBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.4, 3.6, 78, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfff15a, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, fog: false })
+  );
+  const crownCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.7, 0.9, 78, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, fog: false })
+  );
+  crownBeam.userData.skipCam = true;
+  crownCore.userData.skipCam = true;
+  crownBeam.visible = false;
+  crownCore.visible = false;
+  scene.add(crownBeam, crownCore);
   goalBeam.userData.bloom = true;
   scene.add(goalBeam);
   const chevrons = new THREE.Group();
@@ -2161,6 +2193,14 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     const opening = !!player && (race.phase === "countdown" || (race.phase === "race" && (race.time || 0) < 5));
     let cover = 0;
     let blocks = false;
+    if (!openingWalls) {
+      openingWalls = [];
+      scene.traverse((obj) => {
+        if (obj.userData && obj.userData.openingWall) openingWalls.push(obj);
+      });
+    }
+    const hideWalls = opening && race.kind === "survival";
+    for (let w = 0; w < openingWalls.length; w++) openingWalls[w].visible = !hideWalls;
     for (const bit of hazardViews) {
       if (bit.kind === "roller") {
         if (bit.mesh.visible) bit.allow = true;
@@ -2459,11 +2499,16 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       crownMesh.visible = true;
       crownMesh.position.set(race.crown.x, (race.crown.y || 0) + 2.2 + Math.sin((race.time || 0) * 3) * 0.12, race.crown.z);
       crownMesh.rotation.y = race.time || 0;
-      goalBeam.visible = true;
-      goalBeam.position.set(race.crown.x, (race.crown.y || 0) + 24, race.crown.z);
-      goalBeam.scale.set(1.35, 1.7, 1.35);
+      goalBeam.visible = false;
+      const beamY = (race.crown.y || 0) + 39;
+      crownBeam.visible = true;
+      crownCore.visible = true;
+      crownBeam.position.set(race.crown.x, beamY, race.crown.z);
+      crownCore.position.set(race.crown.x, beamY, race.crown.z);
     } else {
       crownMesh.visible = false;
+      crownBeam.visible = false;
+      crownCore.visible = false;
       if (goalBeam.scale.x !== 1) goalBeam.scale.set(1, 1, 1);
     }
     trimTick = (trimTick + 1) % 2;
@@ -3074,11 +3119,11 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         if (race.kind === "crown" && race.crown) {
           const c = race.crown;
           end = {
-            x: c.x + 6,
-            y: (c.y || 0) + 7.2,
-            z: c.z - 11,
+            x: c.x + 4,
+            y: (c.y || 0) + 14,
+            z: c.z - 22,
             lx: c.x,
-            ly: (c.y || 0) + 2.4,
+            ly: (c.y || 0) + 36,
             lz: c.z,
           };
         }

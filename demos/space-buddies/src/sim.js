@@ -615,17 +615,36 @@ function missFooting(race, r) {
   doRespawn(race, r);
 }
 
-function clampBeforeDive(race, spot) {
-  if (!spot) return spot;
+function nearestAhead(race, x, z) {
+  const floors = race.course.floors || [];
+  const minZ = race.collapseZ == null ? -1e9 : race.collapseZ + 4;
+  let best = null;
+  let bestD = 1e9;
+  for (let i = 0; i < floors.length; i++) {
+    const pad = floors[i];
+    const chunk = race.course.chunks[pad.chunk];
+    if (!chunk || chunk.state === "falling" || chunk.state === "gone" || chunk.fragile) continue;
+    if (pad.zone === "ship" || pad.z < minZ) continue;
+    const d = Math.abs(pad.z - z) + Math.abs(pad.x - x) * 0.35;
+    if (d < bestD) bestD = d, best = { x: pad.x, y: pad.y, z: pad.z };
+  }
+  return best;
+}
+
+function clampBeforeDive(race, spot, fell) {
+  if (!spot || !fell) return spot;
   const holes = (race.course && race.course.holes) || [];
   for (let i = 0; i < holes.length; i++) {
     const h = holes[i];
     if (!h.dive) continue;
     const lip = h.z - h.rz;
-    if (spot.z > lip && Math.abs(spot.x - h.x) < h.rx + 0.4) {
-      const under = groundAt(race.course, h.x, lip - 1.4);
-      return { x: h.x, y: under ? under.y : spot.y, z: lip - 1.4 };
-    }
+    const tail = h.z + h.rz;
+    if (fell.z > tail + 30) continue;
+    if (!(spot.z > lip && Math.abs((fell.x || spot.x) - h.x) < h.rx + 2 && Math.abs(spot.x - h.x) < h.rx + 6)) continue;
+    const z = lip - 1.4;
+    if (race.collapseZ != null && z < race.collapseZ + 4 && fell.z > race.collapseZ + 12) return spot;
+    const under = groundAt(race.course, h.x, z);
+    return { x: h.x, y: under ? under.y : spot.y, z };
   }
   return spot;
 }
@@ -712,9 +731,18 @@ function doRespawn(race, r) {
       spot = { x: spot.x, y: under.y, z: spot.z };
     }
     spot = clampBeforeGate(race, r.pos.z, spot);
-    if (r.isPlayer && r.sliding <= 0) spot = clampBeforeDive(race, spot);
+    if (r.isPlayer && r.sliding <= 0) {
+      const next = clampBeforeDive(race, spot, { x: r.pos.x, z: r.pos.z });
+      if (next && spot && next.z < spot.z - 0.5) next.diveHold = true;
+      spot = next;
+    }
   }
-  spot = stableRespawn(race, spot);
+  const diveHold = !!(spot && spot.diveHold);
+  if (spot) delete spot.diveHold;
+  if (!diveHold) spot = stableRespawn(race, spot);
+  const fellFar = race.collapseZ != null && r.pos.z > race.collapseZ + 12;
+  const illegal = !diveHold && (!spot || !groundAt(race.course, spot.x, spot.z) || (fellFar && spot.z < race.collapseZ + 4));
+  if (illegal) spot = nearestAhead(race, r.pos.x, r.pos.z);
   if (!spot) return;
   r.pos.x = spot.x;
   r.pos.y = spot.y + 0.2;
@@ -733,8 +761,10 @@ function doRespawn(race, r) {
   r.sliding = 0;
   r.diving = false;
   r.wasDiving = false;
-  r.lastSafe = { x: spot.x, y: spot.y, z: spot.z };
-  if (!r.firmSafe || r.voidTries > 0) r.firmSafe = { x: spot.x, y: spot.y, z: spot.z };
+  if (groundAt(race.course, spot.x, spot.z)) {
+    r.lastSafe = { x: spot.x, y: spot.y, z: spot.z };
+    if (!r.firmSafe || r.voidTries > 0) r.firmSafe = { x: spot.x, y: spot.y, z: spot.z };
+  }
   r.rescue = 1.6;
   r.markX = spot.x;
   r.markZ = spot.z;

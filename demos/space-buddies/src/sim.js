@@ -1473,8 +1473,10 @@ export function bandSpeed(race, r) {
     const span = Math.max(10, end - start);
     const progress = Math.max(0, (r.pos.z - start) / span);
     const allowed = (race.time || 0) / half;
-    if (span < 120) mul *= 0.7;
-    if (progress > allowed + 0.04) mul *= Math.max(0.48, allowed / Math.max(0.08, progress));
+    if (progress > allowed + 0.04) {
+      if (span < 120) mul *= 0.7;
+      mul *= Math.max(0.48, allowed / Math.max(0.08, progress));
+    }
   }
   return Math.min(cap, base * mul);
 }
@@ -1525,26 +1527,9 @@ export function botWish(race, r, dt) {
     const hx = c.homeX;
     const hz = c.homeZ;
     if (heldCrown) {
-      let nx = Math.cos(race.time * 0.7 + r.id);
-      let nz = Math.sin(race.time * 0.55 + r.id);
-      let nd = 1e9;
-      for (let i = 0; i < race.racers.length; i++) {
-        const o = race.racers[i];
-        if (o === r || o.eliminated || o.qualified) continue;
-        const d = Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z);
-        if (d < nd) {
-          nd = d;
-          nx = r.pos.x - o.pos.x;
-          nz = r.pos.z - o.pos.z;
-        }
-      }
-      const ox = r.pos.x - hx;
-      const oz = r.pos.z - hz;
-      const away = Math.hypot(ox, oz);
-      const arena = c.arena || 14;
-      target = away > arena * 0.62
-        ? { x: hx, z: hz, y: r.pos.y, gap: false }
-        : { x: r.pos.x + nx, z: r.pos.z + nz, y: r.pos.y, gap: false };
+      const spin = race.time * 0.55 + r.id;
+      const ring = Math.min(4.2, (c.arena || 14) * 0.28);
+      target = { x: hx + Math.cos(spin) * ring, z: hz + Math.sin(spin) * ring, y: r.pos.y, gap: false };
     } else if (chaseHolder) {
       target = { x: chaseHolder.pos.x, z: chaseHolder.pos.z, y: chaseHolder.pos.y, gap: false };
     } else {
@@ -1572,7 +1557,7 @@ export function botWish(race, r, dt) {
     const wobble = Math.sin(race.time * 0.6 + r.id) * 1.1;
     target = { x: ((r.id % 4) - 1.5) * 2.1 + wobble, z: r.pos.z, y: r.pos.y, gap: false };
   }
-  const lane = heldCrown ? 0 : (r.lane == null ? ((r.id % 5) - 2) * 0.85 : r.lane);
+  const lane = race.kind === "crown" || heldCrown ? 0 : (r.lane == null ? ((r.id % 5) - 2) * 0.85 : r.lane);
   const spread = r.pos.y > 5.5 ? lane * 0.55 : lane;
   let tx = target.x + spread;
   if (target.gap) tx = target.x;
@@ -1583,7 +1568,7 @@ export function botWish(race, r, dt) {
   }
   let tz = target.z;
   let ty = target.y;
-  if (target.z - r.pos.z > 6) {
+  if (race.kind !== "crown" && target.z - r.pos.z > 6) {
     let best = null;
     let bd = 1e9;
     for (const plat of race.platforms) {
@@ -1694,16 +1679,16 @@ export function botWish(race, r, dt) {
   }
 
   let grab = false;
+  let dive = false;
   if (chaseHolder) {
     const cd = Math.hypot(chaseHolder.pos.x - r.pos.x, chaseHolder.pos.z - r.pos.z);
     if (cd < 2.2) grab = true;
-    if (cd < 3.4 && cd > 1.15 && r.diveCd <= 0) dive = true;
-  } else if (!heldCrown && race.rand() < 0.45 * dt) {
+    if (cd < 3.2 && cd > 1.05 && r.diveCd <= 0) dive = true;
+  } else if (!heldCrown && race.kind !== "crown" && race.rand() < 0.45 * dt) {
     for (const o of race.racers) {
       if (o !== r && !o.seated && Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) < 1.6) grab = true;
     }
   }
-  let dive = false;
   for (const sw of race.sweepers) {
     if (!sw.gateBar) continue;
     const dzg = sw.z - r.pos.z;
@@ -1725,7 +1710,7 @@ export function botWish(race, r, dt) {
     const sw = race.sweepers[gi];
     if (sw.gateBar && sw.z - r.pos.z > 0 && sw.z - r.pos.z < 8) nearGate = true;
   }
-  if (!nearGate && !heldCrown && r.grounded && flat && dz > 0.55 && r.diveCd <= 0 && race.rand() < 0.22 * dt * (p.skill || 0.5)) dive = true;
+  if (race.kind !== "crown" && !nearGate && !heldCrown && r.grounded && flat && dz > 0.55 && r.diveCd <= 0 && race.rand() < 0.22 * dt * (p.skill || 0.5)) dive = true;
   return { x: dx, z: dz, jump, dive, grab };
 }
 
@@ -2604,6 +2589,26 @@ function checkCrown(race, dt) {
   if (race.qualifyN > 0 && race.qualCount >= race.qualifyN) finishRound(race);
 }
 
+function bankFillCrown(race) {
+  if (race.kind !== "crown" || race.qualCount >= race.qualifyN) return;
+  const open = race.qualifyN - race.qualCount;
+  const pool = race.racers.filter((r) => !r.qualified && !r.eliminated && !r.seated);
+  pool.sort((a, b) => (b.crownT || 0) - (a.crownT || 0) || (a.isPlayer ? 1 : 0) - (b.isPlayer ? 1 : 0) || a.id - b.id);
+  let given = 0;
+  for (let i = 0; i < pool.length && given < open; i++) {
+    const r = pool[i];
+    if ((r.crownT || 0) <= 0 && r.isPlayer) continue;
+    r.qualified = true;
+    race.qualCount++;
+    if (!race.finishOrder) race.finishOrder = [];
+    race.finishOrder.push(r.id);
+    if (!race.qualTimes) race.qualTimes = [];
+    race.qualTimes.push(race.time);
+    race.events.push({ t: "qualify", id: r.id, bank: true });
+    given++;
+  }
+}
+
 function checkQualify(race) {
   if (race.shipRound || race.phase !== "race") return;
   if (race.kind === "survival" || race.kind === "crown") return;
@@ -2804,7 +2809,8 @@ export function step(race, dt, input) {
     } else if (race.phase === "race" && race.shipRound && (race.seatsFilled >= cfg.seats || race.time >= (race.roundSeconds || cfg.raceSeconds))) {
       if (race.player.seated) beginLaunch(race);
       else eliminate(race);
-    } else if (race.phase === "race" && !race.shipRound && race.time >= (race.roundSeconds || cfg.raceSeconds)) {
+    } else if (race.phase === "race" && !race.shipRound && race.time + 1e-3 >= (race.roundSeconds || cfg.raceSeconds)) {
+      if (race.kind === "crown") bankFillCrown(race);
       race.phase = "results";
       race.result = race.player.qualified ? "qualified" : "out";
       if (!race.player.qualified) race.player.seated = false;

@@ -166,6 +166,8 @@ function playCrown(seed, mode) {
     if ((race.crownGainers || 0) > maxG) maxG = race.crownGainers;
     if (race.events.length > 24) race.events.splice(0, race.events.length - 8);
   }
+  const times = race.qualTimes || [];
+  const qualified = race.racers.filter((r) => r.qualified).map((r) => r.id);
   return {
     seed,
     mode,
@@ -174,6 +176,9 @@ function playCrown(seed, mode) {
     steals: race.crown.steals || 0,
     maxG,
     n: race.qualCount,
+    q1: times[0] == null ? null : +times[0].toFixed(1),
+    q8: times[7] == null ? null : +times[7].toFixed(1),
+    qualified,
   };
 }
 
@@ -188,8 +193,13 @@ for (const seed of [4, 7, 11]) {
   if (hold.player) holdWins++;
   assert(follow.maxG <= 1 && hold.maxG <= 1, "more than one racer gained the crown " + JSON.stringify(follow));
   assert(follow.steals >= 3, "not enough steals " + JSON.stringify(follow));
-  assert(follow.t >= 35, "crown finished too soon " + JSON.stringify(follow));
+  assert(follow.n === 8, "crown did not fill 8 " + JSON.stringify(follow));
+  assert(follow.q8 != null && follow.q8 >= 35, "8th crown qualifier before 35s " + JSON.stringify(follow));
+  assert(follow.qualified.length === 8, "qualified set is not 8 " + JSON.stringify(follow));
+  const alive = new Set(follow.qualified);
+  assert(alive.size === 8, "chained final would not start with 8");
   console.log("crown", JSON.stringify(follow), JSON.stringify(hold));
+  console.log("chain seed", seed, "crown q", follow.n + "/8", "steals", follow.steals, "gainMax", follow.maxG, "q1", follow.q1, "q8", follow.q8, "finalAlive", alive.size);
 }
 assert(followWins >= 2, "follow bot qualified " + followWins + " of 3");
 assert(holdWins === 0, "hold-forward qualified " + holdWins);
@@ -200,9 +210,11 @@ const heats = [
   { name: "CLIMB", planet: 2, qualify: 8, seconds: 42, start: 300, gate: 356, gateY: 8, rx: 4.5 },
 ];
 let steerWins = { R2: 0, SKY: 0, CLIMB: 0 };
+let stillFails = { R2: 0, SKY: 0, CLIMB: 0 };
 for (const plan of heats) {
   for (const seed of [1, 2, 4, 7, 11]) {
     const race = openGate(seed, plan.planet, plan);
+    const collapse0 = race.collapseZ;
     const dt = 1 / 45;
     for (let n = 0; n < plan.seconds * 45 && race.phase === "race"; n++) {
       step(race, dt, botWish(race, "steer"));
@@ -211,9 +223,17 @@ for (const plan of heats) {
     const times = race.qualTimes || [];
     const last = times[plan.qualify - 1];
     if (race.player.qualified) steerWins[plan.name]++;
+    assert(race.collapseZ > collapse0 + 1, plan.name + " collapse did not move");
     console.log(plan.name, "s" + seed, "player", race.player.qualified ? "Y" : "N", "n", times.length, "last", last == null ? "-" : last.toFixed(1), "half", plan.seconds * 0.5);
     assert(last != null && last >= plan.seconds * 0.5, plan.name + " last qualifier early " + (last == null ? "missing" : last.toFixed(1)));
+    const stood = openGate(seed, plan.planet, plan);
+    for (let n = 0; n < plan.seconds * 45 && stood.phase === "race"; n++) {
+      step(stood, dt, { x: 0, z: 0, jump: false, dive: false, grab: false, holdJump: false });
+      if (stood.events.length > 30) stood.events.splice(0, 12);
+    }
+    if (!stood.player.qualified) stillFails[plan.name]++;
   }
 }
 for (const name of Object.keys(steerWins)) assert(steerWins[name] >= 4, name + " steer qualified " + steerWins[name] + " of 5");
+for (const name of Object.keys(stillFails)) assert(stillFails[name] === 5, name + " standing player qualified on " + (5 - stillFails[name]) + " seeds");
 console.log("b23 logic ok");

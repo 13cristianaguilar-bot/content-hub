@@ -1884,8 +1884,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     podiumRenderer.outputColorSpace = THREE.SRGBColorSpace;
     podiumScene = new THREE.Scene();
     podiumCam = new THREE.PerspectiveCamera(32, 320 / 190, 0.1, 40);
-    podiumCam.position.set(0, 0.92, 5.7);
-    podiumCam.lookAt(0, 0.22, 0);
+    podiumCam.position.set(0, 1.45, 7.6);
+    podiumCam.lookAt(0, 0.28, 0);
     podiumScene.add(new THREE.HemisphereLight(0x9fd4ff, 0xffc48a, 0.6));
     const podiumKey = new THREE.DirectionalLight(0xfff0c2, 1.1);
     podiumKey.position.set(-2.5, 5, 3);

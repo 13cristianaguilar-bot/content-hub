@@ -115,10 +115,8 @@ export function botWish(race, mode) {
     }
   } else if (race.kind === "survival" && race.survival) {
     const s = race.survival;
-    const hx = s.homeX == null ? s.x : s.homeX;
-    const hz = s.homeZ == null ? s.z : s.homeZ;
-    tx = hx + Math.min(3.8, (s.homeR || 8) * 0.34);
-    tz = hz;
+    tx = s.homeX == null ? s.x : s.homeX;
+    tz = s.homeZ == null ? s.z : s.homeZ;
   }
   let gateDive = false;
   let diveGap = false;
@@ -155,7 +153,7 @@ export function botWish(race, mode) {
     p.botMarkZ = p.pos.z;
     p.botMarkT = race.time || 0;
   }
-  const stalled = race.kind !== "survival" && (race.time || 0) - (p.botMarkT || 0) > 1.6;
+  const stalled = (race.time || 0) - (p.botMarkT || 0) > 1.6;
   if (stalled) dx += Math.sin((race.time || 0) * 6) * 4;
   const wish = clampWish(dx, dz);
   const obs = obstacleAhead(race, p);
@@ -166,9 +164,6 @@ export function botWish(race, mode) {
   const jump = !boarding && !gateDive && (gapJump || !!(point.gap) || rise > 0.55 || !!(obs && obs.kind !== "bar") || stalled);
   let crownGrab = false;
   let crownDive = false;
-  if (race.kind === "survival") {
-    return { x: wish.x, z: wish.z, jump: false, dive: false, grab: false, holdJump: false };
-  }
   if (race.kind === "crown" && race.crown && race.crown.holder >= 0 && race.crown.holder !== p.id) {
     const holder = race.racers.find((r) => r.id === race.crown.holder);
     if (holder) {

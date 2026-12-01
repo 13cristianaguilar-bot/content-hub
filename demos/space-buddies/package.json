@@ -5,9 +5,10 @@
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=iife --target=es2020 --minify --legal-comments=eof --outfile=game.js",
     "sim": "node src/sim-cli.js",
-    "test:stand": "node src/stand-still.test.js && node src/qa-regress.test.js",
+    "test:logic": "node src/b21-logic.test.js && node src/b22-logic.test.js && node src/b23-logic.test.js",
+    "test:stand": "node src/stand-still.test.js && node src/qa-regress.test.js && npm run test:logic",
     "test:qa": "node qa/playtest.mjs",
-    "test:qa2": "node qa/playtest.mjs --batch2"
+    "test:qa2": "npm run test:logic && node qa/playtest.mjs --batch2"
   },
   "dependencies": {
     "howler": "2.2.4",

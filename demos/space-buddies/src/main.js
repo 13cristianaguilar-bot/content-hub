@@ -1,5 +1,5 @@
 import { COLORS, resolveConfig } from "./config.js";
-import { createCourse, groundAt, courseScale, solidStart } from "./course.js";
+import { createCourse, groundAt, courseScale, solidStart, gridSlot } from "./course.js";
 import { recordRun } from "./board.js";
 import { createRace, paceCollapse, resetRace, step } from "./sim.js";
 import { createWorld } from "./world.js";
@@ -373,8 +373,9 @@ function applyRound() {
       r.pos.x = race.survival.homeX + Math.cos(ang) * ring;
       r.pos.z = race.survival.homeZ + Math.sin(ang) * ring;
     } else {
-      r.pos.x = ((i % 5) - 2) * 1.7;
-      r.pos.z = startZ + Math.floor(i / 5) * 1.2;
+      const slot = gridSlot(i, startZ);
+      r.pos.x = slot.x;
+      r.pos.z = slot.z;
     }
     const foot = groundAt(course, r.pos.x, r.pos.z);
     r.pos.y = foot ? foot.y : y;

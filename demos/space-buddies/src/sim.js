@@ -265,6 +265,17 @@ function inHole(course, x, z) {
   return false;
 }
 
+function holeBlocks(race, x, z) {
+  if (!inHole(race.course, x, z)) return false;
+  const tiles = floorsAt(race.course, x, z);
+  let onStart = false;
+  for (let i = 0; i < tiles.length; i++) if (tiles[i] && tiles[i].starter != null) onStart = true;
+  if (!onStart) return true;
+  if (race.kind === "crown" || race.shipRound || race.kind === "ship") return false;
+  if ((race.startZ || 0) > 470) return false;
+  return true;
+}
+
 function sampleGround(race, x, z, y, nextY) {
   let best = null;
   const plats = race.platforms;
@@ -277,7 +288,7 @@ function sampleGround(race, x, z, y, nextY) {
     if (!canStep(y, nextY, top)) continue;
     if (!best || top >= best.y) best = { y: top, platformId: i, tile: null };
   }
-  const tiles = inHole(race.course, x, z) ? [] : floorsAt(race.course, x, z);
+  const tiles = holeBlocks(race, x, z) ? [] : floorsAt(race.course, x, z);
   for (let i = 0; i < tiles.length; i++) {
     const tile = tiles[i];
     if (tile && walkable(tile) && canStep(y, nextY, tile.y)) {
@@ -288,7 +299,7 @@ function sampleGround(race, x, z, y, nextY) {
 }
 
 function supportNear(race, x, z, y) {
-  const tiles = inHole(race.course, x, z) ? [] : floorsAt(race.course, x, z);
+  const tiles = holeBlocks(race, x, z) ? [] : floorsAt(race.course, x, z);
   for (let i = 0; i < tiles.length; i++) {
     const tile = tiles[i];
     if (tile && walkable(tile) && Math.abs(tile.y - y) < 1.4) return true;
@@ -352,7 +363,7 @@ function ageLocks(r, dt) {
 }
 
 function spotOnFloor(race, x, z) {
-  if (inHole(race.course, x, z)) return null;
+  if (holeBlocks(race, x, z)) return null;
   const floors = (race.course.floors || []).concat(race.course.lanePads || []);
   let best = null;
   for (let i = 0; i < floors.length; i++) {

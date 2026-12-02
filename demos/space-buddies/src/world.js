@@ -938,7 +938,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
   if (gltfs.startPad) {
     for (const pad of course.startPads || []) {
       const model = gltfs.startPad.scene.clone(true);
-      model.position.set(pad.x, pad.y, pad.z);
+      model.position.set(pad.x, pad.y + 0.06, pad.z);
       model.userData.startPad = true;
       model.traverse((node) => {
         if (node.isMesh) node.userData.startPad = true;
@@ -3216,7 +3216,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
   const nearBox = new THREE.Box3();
   const nearCenter = new THREE.Vector3();
   const nearScale = new THREE.Vector3();
-  function fadeNearLens(radius) {
+  function fadeNearLens(radius, padsToo) {
     for (let i = 0; i < fadedProps.length; i++) {
       fadedProps[i].obj.material = fadedProps[i].base;
     }
@@ -3224,10 +3224,12 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     const p = camera.position;
     scene.traverse((obj) => {
       if (!obj.isMesh || !obj.geometry || !obj.material) return;
-      if (obj.userData.floor || obj.userData.startPad || obj.userData.blobShadow) return;
+      if (obj.userData.floor || obj.userData.blobShadow) return;
+      if (!padsToo && obj.userData.startPad) return;
       let node = obj;
       while (node) {
-        if (node.userData && (node.userData.buddy || node.userData.floor || node.userData.startPad || node.userData.blobShadow)) return;
+        if (node.userData && (node.userData.buddy || node.userData.floor || node.userData.blobShadow)) return;
+        if (!padsToo && node.userData && node.userData.startPad) return;
         node = node.parent;
       }
       if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
@@ -3422,9 +3424,10 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
     if (player && player.dropping && race && race.phase === "race") {
       const edge = player.lastSafe || player.pos;
       const lip = player.stoodY != null ? player.stoodY : player.pos.y;
-      camera.position.set(edge.x, lip + 5.4, edge.z - 3.2);
-      camera.lookAt(player.pos.x, Math.min(player.pos.y + 0.5, lip + 0.2), player.pos.z);
+      camera.position.set(edge.x, lip + 7.6, edge.z - 7.4);
+      camera.lookAt(player.pos.x, player.pos.y + 0.6, player.pos.z);
       camera.updateMatrixWorld(true);
+      fadeNearLens(3.2, true);
       state.yaw = 0;
       return;
     }

@@ -199,6 +199,7 @@ function padHit(pad, chunk, z) {
     chunk,
     state: chunk.state,
     fragile: !!chunk.fragile,
+    starter: pad.starter,
   };
 }
 
@@ -244,6 +245,13 @@ export function courseScale(quick) {
 }
 
 const GRID_X = [-3.4, -1.7, 0, 1.7, 3.4];
+
+export function gridSlot(i, startZ) {
+  let x = ((i % 5) - 2) * 1.7;
+  const z = startZ + Math.floor(i / 5) * 1.2;
+  if (startZ > 480 && x > 2.5 && z > startZ + 2) x = 1.2;
+  return { x, z };
+}
 
 export function solidStart(course, zWant, depth) {
   const span = depth || 3.6;
@@ -540,9 +548,11 @@ export function createCourse(cfg) {
       pad.starter = cz;
       chunks[pad.chunk].keepFront = true;
       const shipStart = Math.abs(zWant - zz(170)) < 3 || Math.abs(zWant - zz(250)) < 3;
-      for (let i = 0; i < 12; i++) {
+      const climbStart = Math.abs(zWant - zz(300)) < 3;
+      const span = climbStart ? 14 : 12;
+      for (let i = 0; i < span; i++) {
         const lz = z + 8 + i * 5.2;
-        if (!shipStart) {
+        if (!shipStart && !climbStart) {
           let hole = false;
           for (const x of [-3.4, -1.7, 0, 1.7, 3.4]) if (!groundAt(probe, x, lz)) hole = true;
           if (!hole) continue;
@@ -715,6 +725,14 @@ export function createCourse(cfg) {
       }
     }
     if (hit) spawn.y = hit.y;
+  }
+  for (const pad of startPads) {
+    for (const h of built.holes || []) {
+      if (h.dive || Math.abs(h.z - pad.z) > 22) continue;
+      const fill = addDisc(h.x, (pad.y || 0) + 0.06, h.z, h.rx + 0.5, h.rz + 0.5, pad.zone || "sky");
+      fill.starter = pad.z;
+      chunks[fill.chunk].keepFront = true;
+    }
   }
   built.lanePads = floors.filter((f) => f.starter != null);
   for (let i = floors.length - 1; i >= 0; i--) if (floors[i].starter != null) floors.splice(i, 1);

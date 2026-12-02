@@ -1,5 +1,5 @@
 import { resolveConfig } from "./config.js";
-import { courseScale, createCourse, groundAt, solidStart } from "./course.js";
+import { courseScale, createCourse, groundAt, gridSlot, solidStart } from "./course.js";
 import { botWish } from "./bot.js";
 import { createRace, paceCollapse, step } from "./sim.js";
 
@@ -12,8 +12,9 @@ function place(race, startZ) {
     r.eliminated = false;
     r.qualified = false;
     r.seated = false;
-    r.pos.x = ((i % 5) - 2) * 1.7;
-    r.pos.z = startZ + Math.floor(i / 5) * 1.2;
+    const slot = gridSlot(i, startZ);
+    r.pos.x = slot.x;
+    r.pos.z = slot.z;
     const foot = groundAt(race.course, r.pos.x, r.pos.z);
     r.pos.y = foot ? foot.y : 0;
     r.vel.x = r.vel.y = r.vel.z = 0;

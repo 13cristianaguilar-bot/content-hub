@@ -42,6 +42,7 @@ const MODELS = {
   pendulum: "assets/models/obstacle_pendulum_hammer.glb",
   crownPickup: "assets/models/crown_pickup.glb",
   crownPad: "assets/models/crown_arena_pad.glb",
+  startPad: "assets/models/start_pad_fenced.glb",
 };
 
 const TOON_MAP = makeToonTexture();
@@ -576,6 +577,18 @@ export async function createWorld(canvas, course, cfg, onProgress) {
           });
         } else if (AUTHORED.has(key)) {
           dressAuthored(gltf.scene);
+        } else if (key === "startPad") {
+          gltf.scene.traverse((obj) => {
+            if (!obj.isMesh) return;
+            obj.material = new THREE.MeshToonMaterial({
+              color: 0xffffff,
+              vertexColors: true,
+              gradientMap: TOON_MAP,
+              fog: false,
+            });
+            obj.castShadow = false;
+          });
+          gltf.scene.userData.startPad = true;
         } else if (key === "crownPickup" || key === "crownPad") {
           gltf.scene.traverse((obj) => {
             if (!obj.isMesh) return;
@@ -922,6 +935,18 @@ export async function createWorld(canvas, course, cfg, onProgress) {
   const capMat = new THREE.MeshToonMaterial({ color: 0xe23b4a, gradientMap: TOON_MAP });
   const stemMat = new THREE.MeshToonMaterial({ color: 0xf4e2c4, gradientMap: TOON_MAP });
   const stoneMat = new THREE.MeshToonMaterial({ color: 0x8c6bff, gradientMap: TOON_MAP });
+  if (gltfs.startPad) {
+    for (const pad of course.startPads || []) {
+      const model = gltfs.startPad.scene.clone(true);
+      model.position.set(pad.x, pad.y + 0.06, pad.z);
+      model.userData.startPad = true;
+      model.traverse((node) => {
+        if (node.isMesh) node.userData.startPad = true;
+      });
+      scene.add(model);
+    }
+  }
+
   for (const mark of course.landmarks || []) {
     if (mark.kind === "mushroom") {
       // The meadow landmark is the CC0 mushroom placed with the other meadow props.
@@ -3188,6 +3213,45 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       obj.material = fadeMat;
     }
   }
+  const nearBox = new THREE.Box3();
+  const nearCenter = new THREE.Vector3();
+  const nearScale = new THREE.Vector3();
+  function fadeNearLens(radius, padsToo) {
+    for (let i = 0; i < fadedProps.length; i++) {
+      fadedProps[i].obj.material = fadedProps[i].base;
+    }
+    fadedProps.length = 0;
+    const p = camera.position;
+    scene.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry || !obj.material) return;
+      if (obj.userData.floor || obj.userData.blobShadow) return;
+      if (!padsToo && obj.userData.startPad) return;
+      let node = obj;
+      while (node) {
+        if (node.userData && (node.userData.buddy || node.userData.floor || node.userData.blobShadow)) return;
+        if (!padsToo && node.userData && node.userData.startPad) return;
+        node = node.parent;
+      }
+      if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+      obj.updateWorldMatrix(true, false);
+      nearCenter.copy(obj.geometry.boundingSphere.center).applyMatrix4(obj.matrixWorld);
+      obj.getWorldScale(nearScale);
+      const reach = obj.geometry.boundingSphere.radius * Math.max(nearScale.x, nearScale.y, nearScale.z);
+      if (reach > 24) {
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        nearBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+        if (!nearBox.containsPoint(p) && nearBox.distanceToPoint(p) > radius) return;
+      } else if (nearCenter.distanceTo(p) - reach > radius) return;
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      if (!mat || mat === floorMat || mat === terrainMat || mat === crackMat) return;
+      const fadeMat = mat.clone();
+      fadeMat.transparent = true;
+      fadeMat.opacity = 0.1;
+      fadeMat.depthWrite = false;
+      fadedProps.push({ obj, base: obj.material });
+      obj.material = fadeMat;
+    });
+  }
   function liftAboveCourse(pos) {
     let y = pos.y;
     const pads = course.floors || [];
@@ -3336,9 +3400,13 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         const goal = goalPoint(race, player);
         const back = state.portrait ? (cfg.camDistPortrait || 8.6) : (cfg.camDist || 9.2);
         const settleY = player.pos.y + 1.15 + Math.tan(cfg.defaultPitch) * back;
-        const from = { x: goal.x + 1.6, y: (goal.y || player.pos.y) + 6.4, z: goal.z + 11 };
+        const from = { x: goal.x + 9.2, y: (goal.y || player.pos.y) + 18, z: goal.z + 16 };
         const to = { x: player.pos.x, y: settleY, z: player.pos.z - back };
         camera.position.set(from.x + (to.x - from.x) * ease, from.y + (to.y - from.y) * ease, from.z + (to.z - from.z) * ease);
+        for (let n = 0; n < 6 && cameraInside(camera.position); n++) {
+          camera.position.y += 2.2;
+          camera.position.x += 1.4;
+        }
         const lx = goal.x + (player.pos.x - goal.x) * ease;
         const ly = (goal.y || 0) + 1.3 + (player.pos.y + 1.15 - ((goal.y || 0) + 1.3)) * ease;
         const lz = goal.z + (player.pos.z - goal.z) * ease;
@@ -3348,9 +3416,20 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         state.camBack = back;
         state.lookPitch = cfg.defaultPitch;
         state.pitchCap = cfg.defaultPitch + 0.16;
+        fadeNearLens(2);
         escapeWalls(player);
         return;
       }
+    }
+    if (player && player.dropping && race && race.phase === "race") {
+      const edge = player.lastSafe || player.pos;
+      const lip = player.stoodY != null ? player.stoodY : player.pos.y;
+      camera.position.set(edge.x, lip + 7.6, edge.z - 7.4);
+      camera.lookAt(player.pos.x, player.pos.y + 0.6, player.pos.z);
+      camera.updateMatrixWorld(true);
+      fadeNearLens(3.2, true);
+      state.yaw = 0;
+      return;
     }
     const lookX = player.pos.x;
     const lookY = player.pos.y + 1.15;

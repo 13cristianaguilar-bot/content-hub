@@ -525,7 +525,7 @@ export function createCourse(cfg) {
       const rail = 5.7;
       const back = cz - 4.7;
       for (let x = -(rail - 0.3); x <= rail - 0.3; x += 1.15) blockers.push({ x, z: back, r: 0.62, y: g.y + 0.85, startRail: cz });
-      for (let dz = -4.2; dz <= 4.2; dz += 1.15) {
+      for (let dz = -4.5; dz <= 3.4; dz += 1.15) {
         blockers.push({ x: -rail, z: cz + dz, r: 0.62, y: g.y + 0.85, startRail: cz });
         blockers.push({ x: rail, z: cz + dz, r: 0.62, y: g.y + 0.85, startRail: cz });
       }
@@ -556,7 +556,7 @@ export function createCourse(cfg) {
       const rail = 5.7;
       const back = cz - 4.7;
       for (let x = -(rail - 0.3); x <= rail - 0.3; x += 1.15) blockers.push({ x, z: back, r: 0.62, y: y + 0.85, startRail: cz });
-      for (let dz = -4.2; dz <= 4.2; dz += 1.15) {
+      for (let dz = -4.5; dz <= 3.4; dz += 1.15) {
         blockers.push({ x: -rail, z: cz + dz, r: 0.62, y: y + 0.85, startRail: cz });
         blockers.push({ x: rail, z: cz + dz, r: 0.62, y: y + 0.85, startRail: cz });
       }

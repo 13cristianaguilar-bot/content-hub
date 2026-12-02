@@ -579,14 +579,12 @@ export async function createWorld(canvas, course, cfg, onProgress) {
           dressAuthored(gltf.scene);
         } else if (key === "startPad") {
           gltf.scene.traverse((obj) => {
-            if (!obj.isMesh || !obj.material) return;
-            const src = obj.material;
-            const col = src.color && src.color.isColor ? src.color.clone() : new THREE.Color(0xffffff);
+            if (!obj.isMesh) return;
             obj.material = new THREE.MeshToonMaterial({
-              color: col,
+              color: 0xffffff,
+              vertexColors: true,
               gradientMap: TOON_MAP,
-              emissive: col.clone().multiplyScalar(0.22),
-              emissiveIntensity: 0.4,
+              fog: false,
             });
             obj.castShadow = false;
           });

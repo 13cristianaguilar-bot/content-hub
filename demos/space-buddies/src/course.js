@@ -250,6 +250,7 @@ export function gridSlot(i, startZ) {
   let x = ((i % 5) - 2) * 1.7;
   const z = startZ + Math.floor(i / 5) * 1.2;
   if (startZ > 480 && x > 2.5 && z > startZ + 2) x = 1.2;
+  if (startZ > 230 && startZ < 270 && x < -1) x += 3.4;
   return { x, z };
 }
 
@@ -544,22 +545,59 @@ export function createCourse(cfg) {
     const zone = g.zone || "meadow";
     const cz = z + 1.8;
     if (!meadow) {
-      const pad = addDisc(0, y, cz, 6, 5, zone);
-      pad.starter = cz;
-      chunks[pad.chunk].keepFront = true;
-      const shipStart = Math.abs(zWant - zz(170)) < 3 || Math.abs(zWant - zz(250)) < 3;
-      const climbStart = Math.abs(zWant - zz(300)) < 3;
-      const span = climbStart ? 14 : 12;
-      for (let i = 0; i < span; i++) {
-        const lz = z + 8 + i * 5.2;
-        if (!shipStart && !climbStart) {
-          let hole = false;
-          for (const x of [-3.4, -1.7, 0, 1.7, 3.4]) if (!groundAt(probe, x, lz)) hole = true;
-          if (!hole) continue;
-        }
-        const lane = addDisc(0, y, lz, 6, 3.6, zone);
+      const xs = [-3.4, -1.7, 0, 1.7, 3.4];
+      const holesHere = [
+        { x: 0, z: zz(132), rx: 8, rz: 3.2 },
+        { x: -6, z: zz(154), rx: 6, rz: 2.2 },
+        { x: 5, z: zz(182), rx: 4.2, rz: 1.6 },
+      ];
+      const blocked = (px, pz) => holesHere.some((h) => {
+        const nx = (px - h.x) / h.rx;
+        const nz = (pz - h.z) / h.rz;
+        return nx * nx + nz * nz <= 1.05;
+      });
+      const vis = (px, pz) => {
+        const hit = groundAt(probe, px, pz);
+        return hit ? hit.y : null;
+      };
+      const placeLane = (lz, bridgeY) => {
+        const lane = addDisc(0, bridgeY, lz, 4.6, 1.4, zone);
         lane.starter = cz;
         chunks[lane.chunk].keepFront = true;
+        chunks[lane.chunk].starter = true;
+      };
+      let carried = g.y;
+      for (let dz = 6; dz <= 40; dz += 2.2) {
+        const lz = z + dz;
+        if (xs.some((px) => blocked(px, lz))) {
+          let before = null;
+          let after = null;
+          for (let look = 2; look <= 12; look += 2) {
+            if (before == null && !xs.some((px) => blocked(px, lz - look))) before = vis(0, lz - look);
+            if (after == null && !xs.some((px) => blocked(px, lz + look))) after = vis(0, lz + look);
+          }
+          if (before == null || after == null || Math.abs(before - after) > 0.6) continue;
+          const bridgeY = Math.min(before, after) + 0.02;
+          const deck = vis(0, lz);
+          if (deck != null && deck > bridgeY + 1.2) continue;
+          placeLane(lz, bridgeY);
+          carried = bridgeY;
+          continue;
+        }
+        const known = xs.map((px) => vis(px, lz)).filter((h) => h != null);
+        if (known.length >= 4) {
+          carried = known.reduce((a, b) => a + b, 0) / known.length;
+          continue;
+        }
+        let ahead = null;
+        for (let look = 3; look <= 14; look += 3) {
+          const sample = vis(0, lz + look);
+          if (sample != null) { ahead = sample; break; }
+        }
+        if (ahead == null || Math.abs(ahead - carried) > 3.2) continue;
+        const bridgeY = (ahead > carried ? carried + Math.min(ahead - carried, 0.32) : Math.min(carried, ahead)) + 0.02;
+        placeLane(lz, bridgeY);
+        carried = bridgeY;
       }
     }
     if (!meadow) {
@@ -725,14 +763,6 @@ export function createCourse(cfg) {
       }
     }
     if (hit) spawn.y = hit.y;
-  }
-  for (const pad of startPads) {
-    for (const h of built.holes || []) {
-      if (h.dive || Math.abs(h.z - pad.z) > 22) continue;
-      const fill = addDisc(h.x, (pad.y || 0) + 0.06, h.z, h.rx + 0.5, h.rz + 0.5, pad.zone || "sky");
-      fill.starter = pad.z;
-      chunks[fill.chunk].keepFront = true;
-    }
   }
   built.lanePads = floors.filter((f) => f.starter != null);
   for (let i = floors.length - 1; i >= 0; i--) if (floors[i].starter != null) floors.splice(i, 1);

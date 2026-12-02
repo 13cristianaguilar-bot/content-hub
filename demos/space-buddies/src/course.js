@@ -204,10 +204,12 @@ function padHit(pad, chunk, z) {
 
 export function floorsAt(course, x, z) {
   const floors = course.floors || [];
+  const lanes = course.lanePads || [];
   const hits = [];
-  for (let i = 0; i < floors.length; i++) {
-    const pad = floors[i];
+  for (let i = 0; i < floors.length + lanes.length; i++) {
+    const pad = i < floors.length ? floors[i] : lanes[i - floors.length];
     const chunk = course.chunks[pad.chunk];
+    if (pad.starter != null && (course.activeStart == null || Math.abs(course.activeStart - pad.starter) > 4.5)) continue;
     if (!chunk || chunk.state === "falling" || chunk.state === "gone") continue;
     const nx = (x - pad.x) / pad.rx;
     const nz = (z - pad.z) / pad.rz;
@@ -502,6 +504,68 @@ export function createCourse(cfg) {
   blockers.push({ x: 13.2, y: 1.4, z: zz(146), r: 2.6 });
   blockers.push({ x: ship.x, y: ship.y, z: ship.z, r: 2.4, ship: true });
 
+  const startPads = [];
+  function addFencedStart(zWant) {
+    const probe = { floors, chunks };
+    const z = solidStart(probe, zWant, 3.6);
+    const g = groundAt(probe, 0, z);
+    if (!g) return;
+    const meadow = Math.abs(zWant - zz(22)) < 2;
+    const visualOnly = Math.abs(zWant - zz(176)) < 3;
+    if (visualOnly) {
+      for (const pad of floors) {
+        if (pad.starter != null || !pad.rx) continue;
+        const nx = pad.x / pad.rx;
+        const nz = (z - pad.z) / pad.rz;
+        if (nx * nx + nz * nz > 1) continue;
+        const ch = chunks[pad.chunk];
+        if (ch && ch.z1 - ch.z0 < 26) ch.keepFront = true;
+      }
+      const cz = z + 1.8;
+      const rail = 5.7;
+      const back = cz - 4.7;
+      for (let x = -(rail - 0.3); x <= rail - 0.3; x += 1.15) blockers.push({ x, z: back, r: 0.62, y: g.y + 0.85, startRail: cz });
+      for (let dz = -4.2; dz <= 4.2; dz += 1.15) {
+        blockers.push({ x: -rail, z: cz + dz, r: 0.62, y: g.y + 0.85, startRail: cz });
+        blockers.push({ x: rail, z: cz + dz, r: 0.62, y: g.y + 0.85, startRail: cz });
+      }
+      startPads.push({ x: 0, y: g.y, z: cz, zone: g.zone || "sky" });
+      return;
+    }
+    const y = g.y + (meadow ? 0 : 0.05);
+    const zone = g.zone || "meadow";
+    const cz = z + 1.8;
+    if (!meadow) {
+      const pad = addDisc(0, y, cz, 6, 5, zone);
+      pad.starter = cz;
+      chunks[pad.chunk].keepFront = true;
+      const shipStart = Math.abs(zWant - zz(170)) < 3 || Math.abs(zWant - zz(250)) < 3;
+      for (let i = 0; i < 12; i++) {
+        const lz = z + 8 + i * 5.2;
+        if (!shipStart) {
+          let hole = false;
+          for (const x of [-3.4, -1.7, 0, 1.7, 3.4]) if (!groundAt(probe, x, lz)) hole = true;
+          if (!hole) continue;
+        }
+        const lane = addDisc(0, y, lz, 6, 3.6, zone);
+        lane.starter = cz;
+        chunks[lane.chunk].keepFront = true;
+      }
+    }
+    if (!meadow) {
+      const rail = 5.7;
+      const back = cz - 4.7;
+      for (let x = -(rail - 0.3); x <= rail - 0.3; x += 1.15) blockers.push({ x, z: back, r: 0.62, y: y + 0.85, startRail: cz });
+      for (let dz = -4.2; dz <= 4.2; dz += 1.15) {
+        blockers.push({ x: -rail, z: cz + dz, r: 0.62, y: y + 0.85, startRail: cz });
+        blockers.push({ x: rail, z: cz + dz, r: 0.62, y: y + 0.85, startRail: cz });
+      }
+    }
+    startPads.push({ x: 0, y: g.y, z: cz, zone });
+  }
+  const BUILD_START_PADS = true;
+  if (BUILD_START_PADS) for (const z of [22, 148, 170, 176, 250, 300]) addFencedStart(zz(z));
+
   const at = (z, x, y) => ({ x, y, z: zz(z), zone: zoneAt(zones, zz(z)) });
   const faceTo = (x0, z0, x1, z1) => Math.atan2(x1 - x0, z1 - z0);
 
@@ -591,6 +655,7 @@ export function createCourse(cfg) {
     tiles,
     islands,
     blockers,
+    startPads,
     coins,
     zones,
     bumpers,
@@ -651,6 +716,8 @@ export function createCourse(cfg) {
     }
     if (hit) spawn.y = hit.y;
   }
+  built.lanePads = floors.filter((f) => f.starter != null);
+  for (let i = floors.length - 1; i >= 0; i--) if (floors[i].starter != null) floors.splice(i, 1);
   bakeContactAO(built);
   return built;
 }

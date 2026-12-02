@@ -353,10 +353,11 @@ function ageLocks(r, dt) {
 
 function spotOnFloor(race, x, z) {
   if (inHole(race.course, x, z)) return null;
-  const floors = race.course.floors || [];
+  const floors = (race.course.floors || []).concat(race.course.lanePads || []);
   let best = null;
   for (let i = 0; i < floors.length; i++) {
     const pad = floors[i];
+    if (pad.starter != null && (race.course.activeStart == null || Math.abs(race.course.activeStart - pad.starter) > 4.5)) continue;
     const chunk = race.course.chunks[pad.chunk];
     if (!chunk || (chunk.state !== "solid" && chunk.state !== "cracking")) continue;
     const nx = (x - pad.x) / pad.rx;
@@ -391,6 +392,7 @@ function keepOnRim(race, r) {
   let bridge = false;
   for (let i = 0; i < floors.length; i++) {
     const pad = floors[i];
+    if (pad.starter != null && (race.course.activeStart == null || Math.abs(race.course.activeStart - pad.starter) > 4.5)) continue;
     if (pad.zone === "ship") continue;
     const chunk = race.course.chunks[pad.chunk];
     if (!chunk || chunk.fragile || chunk.state === "falling" || chunk.state === "gone") continue;
@@ -471,6 +473,7 @@ function pullOnto(race, r) {
   let bestLip = 1e9;
   for (let i = 0; i < floors.length; i++) {
     const pad = floors[i];
+    if (pad.starter != null) continue;
     if (pad.zone === "ship" || (pad.zone === "sky" && race.kind !== "gate")) continue;
     const chunk = race.course.chunks[pad.chunk];
     if (!chunk || chunk.fragile || chunk.state === "falling" || chunk.state === "gone") continue;
@@ -547,7 +550,7 @@ function missFooting(race, r) {
   const freshHit = race.time - (r.hazardAt || -99) < 2;
   const fallCause = floorGone ? "tile" : (freshHit && r.hitCause ? r.hitCause : "");
   if (!fallCause && !marked) race.edgeFalls.bare++;
-  if (r.isPlayer) race.events.push({ t: "fall", id: r.id });
+  if (r.isPlayer && !r.fallCued) race.events.push({ t: "fall", id: r.id });
   if (race.kind === "survival" && race.phase === "race" && !r.eliminated && !r.qualified && !r.seated) {
     const tagged = fallCause === "sweeper" || fallCause === "tile" || fallCause === "bump";
     const bot = !r.isPlayer && r.useAI;
@@ -996,6 +999,8 @@ function doRespawn(race, r) {
   r.rescue = 1.6;
   r.markX = spot.x;
   r.markZ = spot.z;
+  r.dropping = false;
+  r.offFloor = 0;
   race.events.push({ t: "respawn", id: r.id, fade: r.isPlayer });
   if (r.isPlayer) {
     race.shake = Math.max(race.shake, 0.3);
@@ -1034,6 +1039,7 @@ function resolveSolids(race, r) {
   const ship = race.course.ship;
   for (let i = 0; i < list.length; i++) {
     const b = list[i];
+    if (b.startRail != null && race.startZ != null && Math.abs(race.startZ - b.startRail) > 4.5) continue;
     if (Math.abs(r.pos.y - b.y) > 2.2) continue;
     if (b.ship) {
       const door = r.pos.z - ship.z;
@@ -1085,6 +1091,7 @@ function shoveFree(race, r) {
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
+      if (b.startRail != null && race.startZ != null && Math.abs(race.startZ - b.startRail) > 4.5) continue;
       if (Math.abs(r.pos.y - b.y) > 2.4) continue;
       let dx = r.pos.x - b.x;
       let dz = r.pos.z - b.z;
@@ -1406,6 +1413,36 @@ function integrate(race, r, wish, dt) {
   if (r.rescue > 0) r.rescue = Math.max(0, r.rescue - dt);
   const under = groundAt(race.course, r.pos.x, r.pos.z);
   const courseY = under ? under.y : (r.lastSafe ? r.lastSafe.y : 0);
+  if (r.isPlayer && (race.kind === "gate" || race.kind === "ship") && race.phase === "race" && !r.seated && !r.qualified && !(r.rescue > 0)) {
+    const floorY = under ? under.y : null;
+    const standing = r.grounded && floorY != null && r.pos.y > floorY - 0.8;
+    const unsupported = !standing && (floorY == null || r.pos.y < floorY - 0.45);
+    if (standing) {
+      r.stoodY = r.pos.y;
+      r.offFloor = 0;
+      r.groundHold = (r.groundHold || 0) + dt;
+      if (r.groundHold > 0.4) {
+        r.fallCued = false;
+        r.dropping = false;
+      }
+    } else if (unsupported) {
+      r.groundHold = 0;
+      r.offFloor = (r.offFloor || 0) + dt;
+      const lip = r.stoodY != null ? r.stoodY : courseY;
+      const drop = lip - r.pos.y;
+      const ahead = groundAt(race.course, r.pos.x + r.vel.x * 0.25, r.pos.z + Math.max(1.6, r.vel.z * 0.25));
+      const landing = (under && under.y > r.pos.y - 10) || (ahead && ahead.y > r.pos.y - 10);
+      if (!landing && !r.fallCued && (r.offFloor > 0.15 || drop > 2)) {
+        r.fallCued = true;
+        r.fallCueT = race.time;
+        r.dropping = true;
+        race.events.push({ t: "fall", id: r.id });
+      }
+      const deep = !landing && (drop > 6 || r.offFloor > 1.5);
+      const waited = r.fallCueT == null || race.time - r.fallCueT >= 0.4;
+      if (deep && waited) missFooting(race, r);
+    }
+  }
   if (!(r.rescue > 0) && (r.pos.y < cfg.voidY || r.pos.y < courseY - 15)) missFooting(race, r);
   const lava = race.course.lava;
   if (r.pos.z > lava.z0 && r.pos.z < lava.z1 && r.pos.x > lava.x0 && r.pos.x < lava.x1 && r.pos.y < race.lavaY + 0.2 && !r.seated) {
@@ -2186,6 +2223,7 @@ function updateCollapse(race, dt) {
   race.lavaY = cfg.lavaStartY + race.time * cfg.lavaRisePerSec;
   for (const chunk of race.course.chunks) {
     if (chunk.zone === "ship" || chunk.gap || crownArenaChunk(race, chunk)) continue;
+    if (chunk.keepFront && race.time < 6 && race.collapseZ < chunk.z1) continue;
     if (chunk.state === "solid") {
       const passed = race.kind === "survival" ? race.collapseZ > chunk.z1 - 1 : race.collapseZ > chunk.z0;
       if (passed) {
@@ -2796,6 +2834,8 @@ export function step(race, dt, input) {
   if (race.phase === "race") {
     const ev0 = race.events.length;
     race.activated = true;
+    if (race.startZ == null && race.player) race.startZ = race.player.pos.z;
+    if (race.course) race.course.activeStart = race.startZ;
     race.time += dt;
     if (race.seatCine > 0) race.seatCine -= dt;
     movePlatforms(race, dt);

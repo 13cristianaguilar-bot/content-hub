@@ -271,8 +271,8 @@ function holeBlocks(race, x, z) {
   let onStart = false;
   for (let i = 0; i < tiles.length; i++) if (tiles[i] && tiles[i].starter != null) onStart = true;
   if (!onStart) return true;
-  // A drawn start bridge may cross a ship-round hole. Crown and the climb keep the hole.
-  if (race.shipRound || race.kind === "ship") return false;
+  if (race.kind === "crown" || race.shipRound || race.kind === "ship") return false;
+  if ((race.startZ || 0) > 470) return false;
   return true;
 }
 
@@ -1437,28 +1437,34 @@ function integrate(race, r, wish, dt) {
     const standing = r.grounded && floorY != null && r.pos.y > floorY - 0.8;
     const unsupported = !standing && (floorY == null || r.pos.y < floorY - 0.45);
     if (standing) {
-      if (r.fallCued) {
-        race.events.push({ t: "respawn", id: r.id, fade: true });
-      }
+      const aged = r.fallCued && r.fallCueT != null && race.time - r.fallCueT >= 0.36;
+      if (aged) race.events.push({ t: "respawn", id: r.id, fade: true });
       r.stoodY = r.pos.y;
       r.offFloor = 0;
-      r.fallCued = false;
-      r.fallCueT = null;
-      r.dropping = false;
+      if (!r.fallCued || aged) {
+        r.fallCued = false;
+        r.fallCueT = null;
+        r.dropping = false;
+      }
     } else if (unsupported) {
-      r.offFloor = (r.offFloor || 0) + dt;
       const lip = r.stoodY != null ? r.stoodY : courseY;
       const drop = lip - r.pos.y;
-      const commit = r.offFloor > 0.55 || drop > 4;
-      if (commit && !r.fallCued) {
-        r.fallCued = true;
-        r.fallCueT = race.time;
-        r.dropping = true;
-        race.events.push({ t: "fall", id: r.id });
+      const ahead = groundAt(race.course, r.pos.x + r.vel.x * 0.25, r.pos.z + Math.max(1.6, r.vel.z * 0.25));
+      const landing = (under && under.y > r.pos.y - 10) || (ahead && ahead.y > r.pos.y - 10);
+      if (landing) {
+        r.offFloor = 0;
+      } else {
+        r.offFloor = (r.offFloor || 0) + dt;
+        if (!r.fallCued && (r.offFloor > 0.33 || drop > 4)) {
+          r.fallCued = true;
+          r.fallCueT = race.time;
+          r.dropping = true;
+          race.events.push({ t: "fall", id: r.id });
+        }
+        const deep = drop > 6 || r.offFloor > 1.5;
+        const waited = r.fallCued && r.fallCueT != null && race.time - r.fallCueT >= 0.36;
+        if (deep && waited) missFooting(race, r);
       }
-      const waited = r.fallCued && r.fallCueT != null && race.time - r.fallCueT >= 0.36;
-      const deep = drop > 5.2 || r.offFloor > 0.92;
-      if (waited && deep) missFooting(race, r);
     }
   }
   if (!(r.rescue > 0) && (r.pos.y < cfg.voidY || r.pos.y < courseY - 15)) missFooting(race, r);
@@ -2241,7 +2247,7 @@ function updateCollapse(race, dt) {
   race.lavaY = cfg.lavaStartY + race.time * cfg.lavaRisePerSec;
   for (const chunk of race.course.chunks) {
     if (chunk.zone === "ship" || chunk.gap || crownArenaChunk(race, chunk)) continue;
-    if (chunk.keepFront && race.time < 9 && race.collapseZ < chunk.z1) continue;
+    if (chunk.keepFront && race.time < 6 && race.collapseZ < chunk.z1) continue;
     if (chunk.state === "solid") {
       const passed = race.kind === "survival" ? race.collapseZ > chunk.z1 - 1 : race.collapseZ > chunk.z0;
       if (passed) {

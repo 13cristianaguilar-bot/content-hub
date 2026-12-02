@@ -530,6 +530,12 @@ function pullOnto(race, r) {
   r.vel.z *= 0.35;
   r.grounded = true;
   r.rescue = 0.35;
+  if (r.isPlayer && r.fallCued) {
+    race.events.push({ t: "respawn", id: r.id, fade: true });
+    r.fallCued = false;
+    r.fallCueT = null;
+    r.dropping = false;
+  }
   return true;
 }
 
@@ -1012,6 +1018,8 @@ function doRespawn(race, r) {
   r.markZ = spot.z;
   r.dropping = false;
   r.offFloor = 0;
+  r.fallCued = false;
+  r.fallCueT = null;
   race.events.push({ t: "respawn", id: r.id, fade: r.isPlayer });
   if (r.isPlayer) {
     race.shake = Math.max(race.shake, 0.3);
@@ -1429,29 +1437,34 @@ function integrate(race, r, wish, dt) {
     const standing = r.grounded && floorY != null && r.pos.y > floorY - 0.8;
     const unsupported = !standing && (floorY == null || r.pos.y < floorY - 0.45);
     if (standing) {
+      const aged = r.fallCued && r.fallCueT != null && race.time - r.fallCueT >= 0.36;
+      if (aged) race.events.push({ t: "respawn", id: r.id, fade: true });
       r.stoodY = r.pos.y;
       r.offFloor = 0;
-      r.groundHold = (r.groundHold || 0) + dt;
-      if (r.groundHold > 0.4) {
+      if (!r.fallCued || aged) {
         r.fallCued = false;
+        r.fallCueT = null;
         r.dropping = false;
       }
     } else if (unsupported) {
-      r.groundHold = 0;
-      r.offFloor = (r.offFloor || 0) + dt;
       const lip = r.stoodY != null ? r.stoodY : courseY;
       const drop = lip - r.pos.y;
       const ahead = groundAt(race.course, r.pos.x + r.vel.x * 0.25, r.pos.z + Math.max(1.6, r.vel.z * 0.25));
       const landing = (under && under.y > r.pos.y - 10) || (ahead && ahead.y > r.pos.y - 10);
-      if (!landing && !r.fallCued && (r.offFloor > 0.15 || drop > 2)) {
-        r.fallCued = true;
-        r.fallCueT = race.time;
-        r.dropping = true;
-        race.events.push({ t: "fall", id: r.id });
+      if (landing) {
+        r.offFloor = 0;
+      } else {
+        r.offFloor = (r.offFloor || 0) + dt;
+        if (!r.fallCued && (r.offFloor > 0.33 || drop > 4)) {
+          r.fallCued = true;
+          r.fallCueT = race.time;
+          r.dropping = true;
+          race.events.push({ t: "fall", id: r.id });
+        }
+        const deep = drop > 6 || r.offFloor > 1.5;
+        const waited = r.fallCued && r.fallCueT != null && race.time - r.fallCueT >= 0.36;
+        if (deep && waited) missFooting(race, r);
       }
-      const deep = !landing && (drop > 6 || r.offFloor > 1.5);
-      const waited = r.fallCueT == null || race.time - r.fallCueT >= 0.4;
-      if (deep && waited) missFooting(race, r);
     }
   }
   if (!(r.rescue > 0) && (r.pos.y < cfg.voidY || r.pos.y < courseY - 15)) missFooting(race, r);

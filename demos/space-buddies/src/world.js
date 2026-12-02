@@ -824,6 +824,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
     const mesh = new THREE.Mesh(geo, floorMat);
     mesh.userData.floor = true;
     mesh.frustumCulled = true;
+    if (chunk.starter) mesh.userData.skipCam = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
     chunk.mesh = mesh;
@@ -940,8 +941,12 @@ export async function createWorld(canvas, course, cfg, onProgress) {
       const model = gltfs.startPad.scene.clone(true);
       model.position.set(pad.x, pad.y + 0.06, pad.z);
       model.userData.startPad = true;
+      model.userData.skipCam = true;
       model.traverse((node) => {
-        if (node.isMesh) node.userData.startPad = true;
+        if (node.isMesh) {
+          node.userData.startPad = true;
+          node.userData.skipCam = true;
+        }
       });
       scene.add(model);
     }
@@ -3344,7 +3349,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         let node = obj;
         let skip = false;
         while (node) {
-          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow)) { skip = true; break; }
+          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow || node.userData.floor)) { skip = true; break; }
           node = node.parent;
         }
         if (skip) continue;
@@ -3374,7 +3379,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       const skipHit = (obj) => {
         let node = obj;
         while (node) {
-          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow)) return true;
+          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow || node.userData.floor)) return true;
           node = node.parent;
         }
         return false;
@@ -3416,7 +3421,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         state.camBack = back;
         state.lookPitch = cfg.defaultPitch;
         state.pitchCap = cfg.defaultPitch + 0.16;
-        fadeNearLens(2);
+        fadeNearLens(2, true);
         escapeWalls(player);
         return;
       }

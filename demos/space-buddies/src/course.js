@@ -550,16 +550,50 @@ export function createCourse(cfg) {
       const shipStart = Math.abs(zWant - zz(170)) < 3 || Math.abs(zWant - zz(250)) < 3;
       const climbStart = Math.abs(zWant - zz(300)) < 3;
       const span = climbStart ? 14 : 12;
+      const columns = [-3.4, -1.7, 0, 1.7, 3.4];
       for (let i = 0; i < span; i++) {
         const lz = z + 8 + i * 5.2;
-        if (!shipStart && !climbStart) {
-          let hole = false;
-          for (const x of [-3.4, -1.7, 0, 1.7, 3.4]) if (!groundAt(probe, x, lz)) hole = true;
-          if (!hole) continue;
+        if (shipStart || climbStart) {
+          const lane = addDisc(0, y, lz, 6, 3.6, zone);
+          lane.starter = cz;
+          chunks[lane.chunk].keepFront = true;
+          continue;
         }
-        const lane = addDisc(0, y, lz, 6, 3.6, zone);
-        lane.starter = cz;
-        chunks[lane.chunk].keepFront = true;
+        const known = [];
+        for (const px of columns) {
+          const h = groundAt(probe, px, lz);
+          if (h) known.push(h.y);
+        }
+        if (known.length === columns.length) continue;
+        const side = known.length ? Math.max(...known) : y;
+        if (!known.length || side <= y + 0.5) {
+          const lane = addDisc(0, y, lz, 6, 3.6, zone);
+          lane.starter = cz;
+          chunks[lane.chunk].keepFront = true;
+          continue;
+        }
+        let from = side;
+        for (let back = 1.6; back <= 8; back += 1.6) {
+          const prev = [];
+          for (const px of columns) {
+            const h = groundAt(probe, px, lz - back);
+            if (h) prev.push(h.y);
+          }
+          if (prev.length >= 3) { from = Math.min(side, Math.max(...prev)); break; }
+        }
+        let carried = from;
+        for (let pz = lz - 2.6; pz <= lz + 2.6; pz += 1.2) {
+          const here = [];
+          for (const px of columns) {
+            const h = groundAt(probe, px, pz);
+            if (h) here.push(h.y);
+          }
+          const target = here.length ? Math.max(...here) : side;
+          carried = Math.min(target, carried + 0.3);
+          const lane = addDisc(0, carried + 0.02, pz, 6.2, 0.85, zone);
+          lane.starter = cz;
+          chunks[lane.chunk].keepFront = true;
+        }
       }
     }
     if (!meadow) {

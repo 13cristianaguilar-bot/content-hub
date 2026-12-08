@@ -564,6 +564,7 @@ function missFooting(race, r) {
   if (!fallCause && !marked) race.edgeFalls.bare++;
   if (r.isPlayer && !r.whistleSent && (race.kind === "crown" || race.kind === "survival" || !r.fallCued)) {
     r.whistleSent = true;
+    r.whistleAt = race.time;
     race.events.push({ t: "fall", id: r.id });
   }
   if (race.kind === "survival" && race.phase === "race" && !r.eliminated && !r.qualified && !r.seated) {
@@ -1016,10 +1017,9 @@ function doRespawn(race, r) {
   r.markZ = spot.z;
   r.dropping = false;
   r.offFloor = 0;
-  r.fallCued = false;
   r.whistleSent = false;
-  r.fallCueT = null;
   r.whistleAt = null;
+  r.muteFall = true;
   race.events.push({ t: "respawn", id: r.id, fade: r.isPlayer });
   if (r.isPlayer) {
     race.shake = Math.max(race.shake, 0.3);
@@ -1140,6 +1140,12 @@ function shoveFree(race, r) {
 
 function integrate(race, r, wish, dt) {
   const cfg = race.cfg;
+  if (r.isPlayer && r.muteFall && r.endX != null && Math.hypot(r.pos.x - r.endX, r.pos.z - r.endZ) > 4) {
+    r.muteFall = false;
+    r.fallCued = false;
+    r.whistleSent = false;
+    r.fallCueT = null;
+  }
   r.prevZ = r.pos.z;
   r.prevX = r.pos.x;
   r.prevY = r.pos.y;
@@ -1446,6 +1452,7 @@ function integrate(race, r, wish, dt) {
         r.whistleSent = false;
         r.fallCueT = null;
         r.whistleAt = null;
+        r.muteFall = false;
       }
     } else if (unsupported) {
       r.groundHold = 0;
@@ -1455,12 +1462,15 @@ function integrate(race, r, wish, dt) {
       const ahead = groundAt(race.course, r.pos.x + r.vel.x * 0.25, r.pos.z + Math.max(1.6, r.vel.z * 0.25));
       const landing = (under && under.y > r.pos.y - 10) || (ahead && ahead.y > r.pos.y - 10);
       const pull = pullOnto(race, r, true);
+      const committed = r.vel.y < -7 || drop > 2.2;
       if (!landing && !r.fallCued && (r.offFloor > 0.15 || drop > 2)) {
         r.fallCued = true;
         r.fallCueT = race.time;
         r.dropping = true;
       }
-      if (r.fallCued && !r.whistleSent && !pull && !r.grounded && r.groundHold <= 0) {
+      // Whistle with the arm when this is not a lip grab. A hard fall whistles
+      // even beside a disc, so the pop stays about 0.4 s later.
+      if (!r.muteFall && r.fallCued && !r.whistleSent && !r.grounded && r.groundHold <= 0 && (!pull || committed)) {
         r.whistleSent = true;
         r.whistleAt = race.time;
         race.events.push({ t: "fall", id: r.id });
@@ -1522,6 +1532,8 @@ function integrate(race, r, wish, dt) {
   }
   shoveFree(race, r);
   noteTunnel(race, r);
+  r.endX = r.pos.x;
+  r.endZ = r.pos.z;
 }
 
 function noteTunnel(race, r) {

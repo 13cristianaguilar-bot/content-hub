@@ -207,16 +207,25 @@ export function floorsAt(course, x, z) {
   const floors = course.floors || [];
   const lanes = course.lanePads || [];
   const hits = [];
+  const clip = !!(course.collapseClip && course.collapseZ != null);
   for (let i = 0; i < floors.length + lanes.length; i++) {
     const pad = i < floors.length ? floors[i] : lanes[i - floors.length];
     const chunk = course.chunks[pad.chunk];
     if (pad.starter != null && (course.activeStart == null || Math.abs(course.activeStart - pad.starter) > 4.5)) continue;
-    if (!chunk || chunk.state === "falling" || chunk.state === "gone") continue;
+    if (!chunk) continue;
+    const dying = chunk.state === "falling" || chunk.state === "gone";
+    let kept = false;
+    if (clip && pad.zone !== "ship" && dying) {
+      if (z < course.collapseZ + 4 || course.collapseZ >= chunk.z1) continue;
+      kept = true;
+    } else if (dying) continue;
     const nx = (x - pad.x) / pad.rx;
     const nz = (z - pad.z) / pad.rz;
     const guard = pad.zone === "meadow" ? 1.08 : 1;
     if (nx * nx + nz * nz > guard) continue;
-    hits.push(padHit(pad, chunk, z));
+    const hit = padHit(pad, chunk, z);
+    if (kept) hit.kept = true;
+    hits.push(hit);
   }
   if (!hits.length && course.islands) {
     for (const isle of course.islands) {
@@ -513,6 +522,18 @@ export function createCourse(cfg) {
   blockers.push({ x: ship.x, y: ship.y, z: ship.z, r: 2.4, ship: true });
 
   const startPads = [];
+  const openHoles = [
+    { x: -6, z: zz(154), rx: 6, rz: 2.2 },
+    { x: 5, z: zz(182), rx: 4.2, rz: 1.6 },
+  ];
+  function pavesHole(x, z, rx, rz) {
+    for (const h of openHoles) {
+      const nx = (x - h.x) / (rx + h.rx);
+      const nz = (z - h.z) / (rz + h.rz);
+      if (nx * nx + nz * nz < 1) return true;
+    }
+    return false;
+  }
   function addFencedStart(zWant) {
     const probe = { floors, chunks };
     const z = solidStart(probe, zWant, 3.6);
@@ -550,16 +571,52 @@ export function createCourse(cfg) {
       const shipStart = Math.abs(zWant - zz(170)) < 3 || Math.abs(zWant - zz(250)) < 3;
       const climbStart = Math.abs(zWant - zz(300)) < 3;
       const span = climbStart ? 14 : 12;
+      const columns = [-3.4, -1.7, 0, 1.7, 3.4];
       for (let i = 0; i < span; i++) {
         const lz = z + 8 + i * 5.2;
-        if (!shipStart && !climbStart) {
-          let hole = false;
-          for (const x of [-3.4, -1.7, 0, 1.7, 3.4]) if (!groundAt(probe, x, lz)) hole = true;
-          if (!hole) continue;
+        if (shipStart || climbStart) {
+          const lane = addDisc(0, y, lz, 6, 3.6, zone);
+          lane.starter = cz;
+          chunks[lane.chunk].keepFront = true;
+          continue;
         }
-        const lane = addDisc(0, y, lz, 6, 3.6, zone);
-        lane.starter = cz;
-        chunks[lane.chunk].keepFront = true;
+        const known = [];
+        for (const px of columns) {
+          const h = groundAt(probe, px, lz);
+          if (h) known.push(h.y);
+        }
+        if (known.length === columns.length) continue;
+        const side = known.length ? Math.max(...known) : y;
+        if (!known.length || side <= y + 0.5) {
+          if (pavesHole(0, lz, 6, 3.6)) continue;
+          const lane = addDisc(0, y, lz, 6, 3.6, zone);
+          lane.starter = cz;
+          chunks[lane.chunk].keepFront = true;
+          continue;
+        }
+        let from = side;
+        for (let back = 1.6; back <= 8; back += 1.6) {
+          const prev = [];
+          for (const px of columns) {
+            const h = groundAt(probe, px, lz - back);
+            if (h) prev.push(h.y);
+          }
+          if (prev.length >= 3) { from = Math.min(side, Math.max(...prev)); break; }
+        }
+        let carried = from;
+        for (let pz = lz - 2.6; pz <= lz + 2.6; pz += 1.2) {
+          const here = [];
+          for (const px of columns) {
+            const h = groundAt(probe, px, pz);
+            if (h) here.push(h.y);
+          }
+          const target = here.length ? Math.max(...here) : side;
+          carried = Math.min(target, carried + 0.3);
+          if (pavesHole(0, pz, 6.2, 0.85)) continue;
+          const lane = addDisc(0, carried + 0.02, pz, 6.2, 0.85, zone);
+          lane.starter = cz;
+          chunks[lane.chunk].keepFront = true;
+        }
       }
     }
     if (!meadow) {
@@ -729,6 +786,7 @@ export function createCourse(cfg) {
   for (const pad of startPads) {
     for (const h of built.holes || []) {
       if (h.dive || Math.abs(h.z - pad.z) > 22) continue;
+      if (h.x < 0 && Math.abs(h.z - zz(154)) < 1) continue;
       const fill = addDisc(h.x, (pad.y || 0) + 0.06, h.z, h.rx + 0.5, h.rz + 0.5, pad.zone || "sky");
       fill.starter = pad.z;
       chunks[fill.chunk].keepFront = true;

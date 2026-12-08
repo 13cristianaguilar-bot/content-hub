@@ -824,6 +824,7 @@ export async function createWorld(canvas, course, cfg, onProgress) {
     const mesh = new THREE.Mesh(geo, floorMat);
     mesh.userData.floor = true;
     mesh.frustumCulled = true;
+    if (chunk.starter) mesh.userData.skipCam = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
     chunk.mesh = mesh;
@@ -940,8 +941,12 @@ export async function createWorld(canvas, course, cfg, onProgress) {
       const model = gltfs.startPad.scene.clone(true);
       model.position.set(pad.x, pad.y + 0.06, pad.z);
       model.userData.startPad = true;
+      model.userData.skipCam = true;
       model.traverse((node) => {
-        if (node.isMesh) node.userData.startPad = true;
+        if (node.isMesh) {
+          node.userData.startPad = true;
+          node.userData.skipCam = true;
+        }
       });
       scene.add(model);
     }
@@ -2423,7 +2428,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         continue;
       }
       if (collapsing) chunk.fallY = -collapseDrop * (chunk.z1 < race.player.pos.z - 6 ? 1 : 0.55);
-      if (chunk.state === "gone") {
+      const holdLip = race.kind === "gate" && chunk.zone !== "ship" && race.collapseZ != null && race.collapseZ < chunk.z1 - 0.4 && (chunk.state === "falling" || chunk.state === "gone");
+      if (chunk.state === "gone" && !holdLip) {
         mesh.visible = false;
         if (chunk.tile) chunk.tile.visible = false;
         chunk.dirty = false;
@@ -2431,15 +2437,16 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       }
       mesh.visible = !chunk.tile;
       mesh.material = chunk.state === "cracking" ? crackMat : floorMat;
+      const sink = holdLip ? 0 : (chunk.fallY || 0);
       if (chunk.tile) {
         const wobble = chunk.state === "cracking" ? Math.sin(race.time * 18 + chunk.jitter * 9) * 0.06 : 0;
-        chunk.tile.visible = chunk.state !== "gone";
-        chunk.tile.position.y = chunk.tile.userData.baseY + (chunk.fallY || 0) + wobble;
+        chunk.tile.visible = chunk.state !== "gone" || holdLip;
+        chunk.tile.position.y = chunk.tile.userData.baseY + sink + wobble;
         const crack = chunk.tile.userData.crack;
         if (crack && crack.material) crack.material.emissiveIntensity = chunk.state === "cracking" ? 1 : 0.35;
       }
       const wobble = chunk.state === "cracking" ? Math.sin(race.time * 18 + chunk.jitter * 9) * 0.045 : 0;
-      mesh.position.y = (chunk.fallY || 0) + wobble;
+      mesh.position.y = sink + wobble;
       if (chunk.state === "cracking" && crackMat.emissive) {
         crackMat.emissive.setHex(0xff7a1a);
         crackMat.emissiveIntensity = 0.6 + Math.abs(Math.sin(race.time * 8)) * 0.4;
@@ -3344,7 +3351,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         let node = obj;
         let skip = false;
         while (node) {
-          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow)) { skip = true; break; }
+          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow || node.userData.floor)) { skip = true; break; }
           node = node.parent;
         }
         if (skip) continue;
@@ -3374,7 +3381,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       const skipHit = (obj) => {
         let node = obj;
         while (node) {
-          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow)) return true;
+          if (node.userData && (node.userData.buddy || node.userData.skipCam || node.userData.blobShadow || node.userData.floor)) return true;
           node = node.parent;
         }
         return false;
@@ -3416,7 +3423,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         state.camBack = back;
         state.lookPitch = cfg.defaultPitch;
         state.pitchCap = cfg.defaultPitch + 0.16;
-        fadeNearLens(2);
+        fadeNearLens(2, true);
         escapeWalls(player);
         return;
       }

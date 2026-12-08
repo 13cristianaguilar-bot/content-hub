@@ -2428,7 +2428,7 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         continue;
       }
       if (collapsing) chunk.fallY = -collapseDrop * (chunk.z1 < race.player.pos.z - 6 ? 1 : 0.55);
-      const holdLip = race.kind === "gate" && chunk.zone === "meadow" && race.collapseZ != null && race.collapseZ < chunk.z1 - 0.4 && (chunk.state === "falling" || chunk.state === "gone");
+      const holdLip = race.kind === "gate" && chunk.zone !== "ship" && race.collapseZ != null && race.collapseZ < chunk.z1 - 0.4 && (chunk.state === "falling" || chunk.state === "gone");
       if (chunk.state === "gone" && !holdLip) {
         mesh.visible = false;
         if (chunk.tile) chunk.tile.visible = false;

@@ -513,6 +513,18 @@ export function createCourse(cfg) {
   blockers.push({ x: ship.x, y: ship.y, z: ship.z, r: 2.4, ship: true });
 
   const startPads = [];
+  const openHoles = [
+    { x: -6, z: zz(154), rx: 6, rz: 2.2 },
+    { x: 5, z: zz(182), rx: 4.2, rz: 1.6 },
+  ];
+  function pavesHole(x, z, rx, rz) {
+    for (const h of openHoles) {
+      const nx = (x - h.x) / (rx + h.rx);
+      const nz = (z - h.z) / (rz + h.rz);
+      if (nx * nx + nz * nz < 1) return true;
+    }
+    return false;
+  }
   function addFencedStart(zWant) {
     const probe = { floors, chunks };
     const z = solidStart(probe, zWant, 3.6);
@@ -567,6 +579,7 @@ export function createCourse(cfg) {
         if (known.length === columns.length) continue;
         const side = known.length ? Math.max(...known) : y;
         if (!known.length || side <= y + 0.5) {
+          if (pavesHole(0, lz, 6, 3.6)) continue;
           const lane = addDisc(0, y, lz, 6, 3.6, zone);
           lane.starter = cz;
           chunks[lane.chunk].keepFront = true;
@@ -590,6 +603,7 @@ export function createCourse(cfg) {
           }
           const target = here.length ? Math.max(...here) : side;
           carried = Math.min(target, carried + 0.3);
+          if (pavesHole(0, pz, 6.2, 0.85)) continue;
           const lane = addDisc(0, carried + 0.02, pz, 6.2, 0.85, zone);
           lane.starter = cz;
           chunks[lane.chunk].keepFront = true;
@@ -763,6 +777,7 @@ export function createCourse(cfg) {
   for (const pad of startPads) {
     for (const h of built.holes || []) {
       if (h.dive || Math.abs(h.z - pad.z) > 22) continue;
+      if (h.x < 0 && Math.abs(h.z - zz(154)) < 1) continue;
       const fill = addDisc(h.x, (pad.y || 0) + 0.06, h.z, h.rx + 0.5, h.rz + 0.5, pad.zone || "sky");
       fill.starter = pad.z;
       chunks[fill.chunk].keepFront = true;

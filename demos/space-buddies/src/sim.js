@@ -268,19 +268,11 @@ function inHole(course, x, z) {
 function holeBlocks(race, x, z) {
   if (!inHole(race.course, x, z)) return false;
   const tiles = floorsAt(race.course, x, z);
-  let stand = null;
-  let deck = null;
-  for (let i = 0; i < tiles.length; i++) {
-    const tile = tiles[i];
-    if (!tile) continue;
-    if (tile.starter != null) stand = stand == null ? tile.y : Math.max(stand, tile.y);
-    else deck = deck == null ? tile.y : Math.max(deck, tile.y);
-  }
-  if (stand == null) return true;
+  let onStart = false;
+  for (let i = 0; i < tiles.length; i++) if (tiles[i] && tiles[i].starter != null) onStart = true;
+  if (!onStart) return true;
   if (race.kind === "crown" || race.shipRound || race.kind === "ship") return false;
   if ((race.startZ || 0) > 470) return false;
-  const startZ = race.startZ || 0;
-  if (startZ > 230 && startZ < 270 && deck != null && Math.abs(stand - deck) <= 0.5) return false;
   return true;
 }
 
@@ -583,11 +575,15 @@ function missFooting(race, r) {
   const freshHit = race.time - (r.hazardAt || -99) < 2;
   const fallCause = floorGone ? "tile" : (freshHit && r.hitCause ? r.hitCause : "");
   if (!fallCause && !marked) race.edgeFalls.bare++;
-  if (r.isPlayer && !r.fallCued && !feetNear(race, r)) {
-    r.fallCued = true;
-    if (r.fallCueT == null) r.fallCueT = race.time;
-    r.whistleSent = true;
+  if (r.isPlayer && !r.fallCued && (race.kind === "crown" || race.kind === "survival")) {
     race.events.push({ t: "fall", id: r.id });
+  } else if (r.isPlayer && !r.fallCued && !r.shallowSent) {
+    r.shallowSent = true;
+    r.whistleAt = race.time;
+    race.events.push({ t: "fall", id: r.id });
+    return;
+  } else if (r.isPlayer && !r.fallCued && r.whistleAt != null && race.time - r.whistleAt < 0.36) {
+    return;
   }
   if (race.kind === "survival" && race.phase === "race" && !r.eliminated && !r.qualified && !r.seated) {
     const tagged = fallCause === "sweeper" || fallCause === "tile" || fallCause === "bump";
@@ -1039,6 +1035,11 @@ function doRespawn(race, r) {
   r.markZ = spot.z;
   r.dropping = false;
   r.offFloor = 0;
+  r.shallowSent = false;
+  r.fallCued = false;
+  r.whistleSent = false;
+  r.fallCueT = null;
+  r.whistleAt = null;
   race.events.push({ t: "respawn", id: r.id, fade: r.isPlayer });
   if (r.isPlayer) {
     race.shake = Math.max(race.shake, 0.3);
@@ -1463,7 +1464,9 @@ function integrate(race, r, wish, dt) {
         r.fallCued = false;
         r.dropping = false;
         r.whistleSent = false;
+        r.shallowSent = false;
         r.fallCueT = null;
+        r.whistleAt = null;
       }
     } else if (unsupported) {
       r.groundHold = 0;
@@ -1473,18 +1476,21 @@ function integrate(race, r, wish, dt) {
       const ahead = groundAt(race.course, r.pos.x + r.vel.x * 0.25, r.pos.z + Math.max(1.6, r.vel.z * 0.25));
       const landing = (under && under.y > r.pos.y - 10) || (ahead && ahead.y > r.pos.y - 10);
       const near = feetNear(race, r);
+      const pull = pullOnto(race, r, true);
       if (!landing && !r.fallCued && (r.offFloor > 0.15 || drop > 2)) {
         r.fallCued = true;
         r.fallCueT = race.time;
         r.dropping = true;
       }
-      if (r.fallCued && !r.whistleSent && !near && !pullOnto(race, r, true) && (r.offFloor > 0.33 || drop > 4)) {
+      if (r.fallCued && !r.whistleSent && !near && !pull) {
         r.whistleSent = true;
+        r.whistleAt = race.time;
         race.events.push({ t: "fall", id: r.id });
       }
       const deep = !landing && (drop > 6 || r.offFloor > 1.5);
       const waited = r.fallCueT == null || race.time - r.fallCueT >= 0.4;
-      if (deep && waited) missFooting(race, r);
+      const held = r.whistleSent && r.whistleAt != null && race.time - r.whistleAt < 0.36;
+      if (deep && waited && !held) missFooting(race, r);
     }
   }
   if (!(r.rescue > 0) && (r.pos.y < cfg.voidY || r.pos.y < courseY - 15)) missFooting(race, r);

@@ -2428,7 +2428,8 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
         continue;
       }
       if (collapsing) chunk.fallY = -collapseDrop * (chunk.z1 < race.player.pos.z - 6 ? 1 : 0.55);
-      if (chunk.state === "gone") {
+      const holdLip = race.kind === "gate" && race.collapseZ != null && race.collapseZ < chunk.z1 - 0.4 && (chunk.state === "falling" || chunk.state === "gone");
+      if (chunk.state === "gone" && !holdLip) {
         mesh.visible = false;
         if (chunk.tile) chunk.tile.visible = false;
         chunk.dirty = false;
@@ -2436,15 +2437,16 @@ function placeProp(gltf, x, y, z, rotY = 0, scl = 1) {
       }
       mesh.visible = !chunk.tile;
       mesh.material = chunk.state === "cracking" ? crackMat : floorMat;
+      const sink = holdLip ? 0 : (chunk.fallY || 0);
       if (chunk.tile) {
         const wobble = chunk.state === "cracking" ? Math.sin(race.time * 18 + chunk.jitter * 9) * 0.06 : 0;
-        chunk.tile.visible = chunk.state !== "gone";
-        chunk.tile.position.y = chunk.tile.userData.baseY + (chunk.fallY || 0) + wobble;
+        chunk.tile.visible = chunk.state !== "gone" || holdLip;
+        chunk.tile.position.y = chunk.tile.userData.baseY + sink + wobble;
         const crack = chunk.tile.userData.crack;
         if (crack && crack.material) crack.material.emissiveIntensity = chunk.state === "cracking" ? 1 : 0.35;
       }
       const wobble = chunk.state === "cracking" ? Math.sin(race.time * 18 + chunk.jitter * 9) * 0.045 : 0;
-      mesh.position.y = (chunk.fallY || 0) + wobble;
+      mesh.position.y = sink + wobble;
       if (chunk.state === "cracking" && crackMat.emissive) {
         crackMat.emissive.setHex(0xff7a1a);
         crackMat.emissiveIntensity = 0.6 + Math.abs(Math.sin(race.time * 8)) * 0.4;

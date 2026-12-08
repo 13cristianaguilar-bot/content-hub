@@ -207,16 +207,25 @@ export function floorsAt(course, x, z) {
   const floors = course.floors || [];
   const lanes = course.lanePads || [];
   const hits = [];
+  const clip = !!(course.collapseClip && course.collapseZ != null);
   for (let i = 0; i < floors.length + lanes.length; i++) {
     const pad = i < floors.length ? floors[i] : lanes[i - floors.length];
     const chunk = course.chunks[pad.chunk];
     if (pad.starter != null && (course.activeStart == null || Math.abs(course.activeStart - pad.starter) > 4.5)) continue;
-    if (!chunk || chunk.state === "falling" || chunk.state === "gone") continue;
+    if (!chunk) continue;
+    const dying = chunk.state === "falling" || chunk.state === "gone";
+    let kept = false;
+    if (clip && pad.zone !== "ship" && dying) {
+      if (z < course.collapseZ + 4 || course.collapseZ >= chunk.z1) continue;
+      kept = true;
+    } else if (dying) continue;
     const nx = (x - pad.x) / pad.rx;
     const nz = (z - pad.z) / pad.rz;
     const guard = pad.zone === "meadow" ? 1.08 : 1;
     if (nx * nx + nz * nz > guard) continue;
-    hits.push(padHit(pad, chunk, z));
+    const hit = padHit(pad, chunk, z);
+    if (kept) hit.kept = true;
+    hits.push(hit);
   }
   if (!hits.length && course.islands) {
     for (const isle of course.islands) {

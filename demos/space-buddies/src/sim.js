@@ -1057,7 +1057,7 @@ function doRespawn(race, r) {
   if (illegal) spot = behindFall(race, fallX, fallZ) || firstAhead(race, fallX, fallZ);
   if (spot && !groundAt(race.course, spot.x, spot.z)) spot = behindFall(race, fallX, fallZ) || firstAhead(race, fallX, fallZ);
   if (!spot || !groundAt(race.course, spot.x, spot.z)) {
-    if (!r.useAI && r.pos.y < -8 && (race.kind === "gate" || race.kind === "ship") && race.collapseZ != null && fallZ < race.collapseZ + 4) spot = aheadOfFront(race, fallX, fallZ) || spot;
+    if (!r.useAI && r.pos.y < -8 && (race.kind === "gate" || race.kind === "ship") && race.collapseZ != null && fallZ < race.collapseZ + 4 && (!spot || !groundAt(race.course, spot.x, spot.z))) spot = aheadOfFront(race, fallX, fallZ) || spot;
   }
   if (!spot || !groundAt(race.course, spot.x, spot.z)) spot = crownStand(race, r);
   if (!spot || !groundAt(race.course, spot.x, spot.z)) return;
@@ -1530,6 +1530,8 @@ function integrate(race, r, wish, dt) {
         r.muteFall = false;
       }
     } else if (unsupported) {
+      if ((r.offFloor || 0) === 0 && Math.hypot(r.vel.x, r.vel.z) < 2.2) r.idleDrop = true;
+      if ((r.offFloor || 0) === 0 && Math.hypot(r.vel.x, r.vel.z) >= 2.2) r.idleDrop = false;
       r.groundHold = 0;
       r.offFloor = (r.offFloor || 0) + dt;
       const lip = r.stoodY != null ? r.stoodY : courseY;
@@ -1607,7 +1609,7 @@ function integrate(race, r, wish, dt) {
     }
   }
   shoveFree(race, r);
-  if (r.isPlayer && !r.useAI && (race.kind === "gate" || race.kind === "ship") && r.rescue > 0 && !r.eliminated) {
+  if (r.isPlayer && r.idleDrop && !r.useAI && (race.kind === "gate" || race.kind === "ship") && r.rescue > 0 && !r.eliminated) {
     const held = groundAt(race.course, r.pos.x, r.pos.z);
     const sunk = !held || held.y < r.pos.y - 1.1 || holeBlocks(race, r.pos.x, r.pos.z) || blockedAt(race, r.pos.x, held ? held.y : r.pos.y, r.pos.z);
     if (sunk) {

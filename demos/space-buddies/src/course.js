@@ -215,7 +215,7 @@ export function floorsAt(course, x, z) {
     if (!chunk) continue;
     const dying = chunk.state === "falling" || chunk.state === "gone";
     let kept = false;
-    if (clip && pad.zone !== "ship" && dying) {
+    if (clip && pad.zone === "meadow" && dying) {
       if (z < course.collapseZ + 4 || course.collapseZ >= chunk.z1) continue;
       kept = true;
     } else if (dying) continue;

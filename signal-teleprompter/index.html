@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#09090b" />
+<title>Signal Teleprompter</title>
+<link rel="manifest" href="./manifest.json" />
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: #121318;
+    --surface-2: #1b1d25;
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.12);
+    --cyan: #38bdf8;
+    --cyan-bg: rgba(56, 189, 248, 0.11);
+    --emerald: #34d399;
+    --emerald-bg: rgba(52, 211, 153, 0.11);
+    --red: #ef4444;
+    --overlay-opacity: 0.68;
+    --font-size: 24px;
+    --prompter-height: 46vh;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+
+  /* Full-bleed camera stage */
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: #050507;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #preview {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #050507;
+    transition: transform 0.18s ease;
+  }
+  #preview.mirrored {
+    transform: scaleX(-1);
+  }
+
+  /* Aspect framing guide */
+  #frameGuide {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 4;
+  }
+  #frameBox {
+    border: 1px dashed rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    transition: all 0.2s ease;
+    display: none;
+  }
+  #frameBox.active {
+    display: block;
+  }
+
+  /* Camera fallback banner */
+  #cameraNotice {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    background: radial-gradient(circle at top, #181920 0%, #09090b 75%);
+  }
+  #cameraNotice.visible { display: flex; }
+  #cameraNotice h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
+  #cameraNotice p { margin: 0 0 16px; max-width: 380px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+
+  /* Eye-line teleprompter overlay pinned near top camera lens */
+  #prompterShell {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(100%, 860px);
+    height: var(--prompter-height);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0px);
+    background: rgba(9, 9, 11, var(--overlay-opacity));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    border-left: 1px solid rgba(255, 255, 255, 0.06);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 0 0 16px 16px;
+    transition: height 0.15s ease, opacity 0.15s ease;
+  }
+
+  #prompterShell.minimized {
+    height: calc(44px + env(safe-area-inset-top, 0px));
+  }
+  #prompterShell.minimized #prompterViewport,
+  #prompterShell.minimized #eyeLineBand,
+  #prompterShell.minimized #setupBar {
+    display: none;
+  }
+
+  /* Top compact bar inside prompter */
+  #topBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .dot-live {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--amber);
+    flex-shrink: 0;
+  }
+  .dot-live.recording {
+    background: var(--red);
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  #scriptTitleBar {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #recTimer {
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    padding: 2px 8px;
+    border-radius: 999px;
+    display: none;
+    flex-shrink: 0;
+  }
+  #recTimer.active { display: inline-block; }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Filter + Jump strip */
+  #setupBar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    flex-shrink: 0;
+  }
+  #setupBar::-webkit-scrollbar { display: none; }
+
+  .chip {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .chip.active {
+    background: rgba(245, 158, 11, 0.2);
+    border-color: var(--amber);
+    color: #fde68a;
+  }
+  .chip:active { transform: scale(0.96); }
+
+  #beatJump {
+    appearance: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    max-width: 170px;
+    outline: none;
+  }
+
+  /* Eye-line highlight band right near the top of the viewport */
+  #prompterViewportWrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #eyeLineBand {
+    position: absolute;
+    top: 14px;
+    left: 10px;
+    right: 10px;
+    height: 46px;
+    border-top: 1px solid rgba(245, 158, 11, 0.45);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.22);
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.10), rgba(245, 158, 11, 0.03), rgba(245, 158, 11, 0.10));
+    border-radius: 8px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  #eyeLineLabel {
+    position: absolute;
+    right: 8px;
+    top: 2px;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    font-weight: 700;
+    color: rgba(245, 158, 11, 0.75);
+    text-transform: uppercase;
+  }
+
+  #prompterViewport {
+    height: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 18px 16px 140px;
+    scroll-behavior: auto;
+  }
+
+  /* Script blocks */
+  .beat-section {
+    margin-bottom: 20px;
+  }
+  .beat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 10px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .beat-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #cbd5e1;
+  }
+  .beat-setup {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.07);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .block {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border-left: 4px solid transparent;
+    line-height: 1.42;
+    font-size: var(--font-size);
+  }
+  .block-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 4px;
+    margin-bottom: 6px;
+    vertical-align: middle;
+  }
+
+  .block-exact {
+    background: var(--amber-bg);
+    border-left-color: var(--amber);
+    color: #ffffff;
+    font-weight: 500;
+  }
+  .block-exact .block-badge {
+    background: rgba(245, 158, 11, 0.24);
+    color: #fcd34d;
+  }
+  .block-exact strong {
+    color: #fde68a;
+    font-weight: 800;
+    text-decoration: underline;
+    text-decoration-color: rgba(245, 158, 11, 0.55);
+    text-underline-offset: 3px;
+  }
+
+  .block-riff {
+    background: var(--cyan-bg);
+    border-left-color: var(--cyan);
+    color: #e0f2fe;
+    font-size: calc(var(--font-size) * 0.88);
+  }
+  .block-riff .block-badge {
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+  }
+  .block-riff ul {
+    margin: 4px 0 0;
+    padding-left: 20px;
+  }
+  .block-riff li {
+    margin-bottom: 6px;
+  }
+
+  .block-dir {
+    background: var(--emerald-bg);
+    border-left-color: var(--emerald);
+    color: #d1fae5;
+    font-size: max(13px, calc(var(--font-size) * 0.65));
+    padding: 8px 12px;
+  }
+  .block-dir .block-badge {
+    background: rgba(52, 211, 153, 0.22);
+    color: #6ee7b7;
+    margin-right: 8px;
+    margin-bottom: 0;
+  }
+
+  /* Countdown overlay */
+  #countdownOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+  #countdownOverlay.active { display: flex; }
+  #countdownNum {
+    font-size: 120px;
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 6px 30px rgba(0, 0, 0, 0.7);
+  }
+
+  /* Bottom camera & teleprompter dock */
+  #bottomDock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(to top, rgba(9, 9, 11, 0.92) 45%, rgba(9, 9, 11, 0));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+  }
+  #bottomDock > * { pointer-events: auto; }
+
+  .dock-row {
+    width: min(100%, 760px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .dock-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(18, 19, 24, 0.88);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn.active {
+    border-color: var(--amber);
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.18);
+  }
+  .btn-sm {
+    padding: 5px 9px;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+  .btn-primary {
+    background: var(--amber);
+    color: #09090b;
+    border-color: var(--amber);
+    font-weight: 700;
+  }
+  .btn-danger {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #fecaca;
+  }
+
+  /* Big thumb-friendly Record button */
+  #recordBtn {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    border: 4px solid #ffffff;
+    background: rgba(9, 9, 11, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    transition: transform 0.12s ease;
+  }
+  #recordBtn:active { transform: scale(0.94); }
+  #recordInner {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: var(--red);
+    transition: all 0.18s ease;
+  }
+  #recordBtn.recording #recordInner {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  /* Drawers (Settings, Scripts, Takes) */
+  .drawer {
+    position: fixed;
+    left: 50%;
+    bottom: 0;
+    transform: translate(-50%, 105%);
+    width: min(100%, 640px);
+    max-height: 82vh;
+    z-index: 50;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 18px 18px 0 0;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.22s ease;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.65);
+  }
+  .drawer.open { transform: translate(-50%, 0); }
+
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .drawer-head h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .drawer-body {
+    padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .control-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .control-label span:last-child { color: var(--text); }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--amber);
+    height: 6px;
+  }
+
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  /* Script editor */
+  .field-input, .field-textarea {
+    width: 100%;
+    background: #0b0c10;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+  .field-input:focus, .field-textarea:focus {
+    border-color: var(--amber);
+  }
+  .field-textarea {
+    min-height: 220px;
+    line-height: 1.45;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    resize: vertical;
+  }
+
+  .script-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .script-item.selected {
+    border-color: var(--amber);
+    background: rgba(245, 158, 11, 0.10);
+  }
+  .script-item-title {
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Take review */
+  .take-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .take-card video {
+    width: 100%;
+    max-height: 260px;
+    border-radius: 8px;
+    background: #000;
+  }
+  .take-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translate(-50%, -120%);
+    z-index: 80;
+    background: #181920;
+    color: #fff;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: transform 0.2s ease;
+    pointer-events: none;
+  }
+  #toast.show { transform: translate(-50%, 0); }
+
+  /* Landscape phone optimization: keep prompter tight near the top lens */
+  @media (orientation: landscape) and (max-height: 520px) {
+    :root { --prompter-height: 54vh; }
+    #recordBtn { width: 56px; height: 56px; }
+    #recordInner { width: 40px; height: 40px; }
+    #bottomDock { padding: 6px 14px calc(8px + env(safe-area-inset-bottom, 0px)); }
+    .btn { padding: 7px 10px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <video id="preview" playsinline muted autoplay></video>
+</div>
+
+<div id="frameGuide"><div id="frameBox"></div></div>
+
+<div id="cameraNotice">
+  <h2 id="cameraNoticeTitle">Camera Ready When You Are</h2>
+  <p id="cameraNoticeText">Tap Enable Camera to start your live preview and recorder, or continue in Script-Only Mode.</p>
+  <div class="pill-row" style="justify-content:center;">
+    <button class="btn btn-primary" id="retryCameraBtn">Enable Camera &amp; Mic</button>
+    <button class="btn" id="scriptOnlyBtn">Script-Only Mode</button>
+  </div>
+</div>
+
+<div id="prompterShell">
+  <div id="topBar">
+    <div class="brand-row">
+      <span class="dot-live" id="statusDot"></span>
+      <span id="scriptTitleBar">How God Built My Business When I Had Nothing</span>
+      <span id="recTimer">00:00</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn btn-sm" id="scriptsBtn">Scripts</button>
+      <button class="btn btn-sm" id="settingsBtn">Controls</button>
+      <button class="btn btn-sm" id="togglePrompterBtn">Hide</button>
+    </div>
+  </div>
+
+  <div id="setupBar">
+    <button class="chip active" data-setup="ALL">All Beats</button>
+    <button class="chip" data-setup="Media Room">Media Room</button>
+    <button class="chip" data-setup="Desk Bible">Desk Bible</button>
+    <button class="chip" data-setup="Pool Walk">Pool Walk</button>
+    <select id="beatJump" aria-label="Jump to beat"></select>
+  </div>
+
+  <div id="prompterViewportWrap">
+    <div id="eyeLineBand"><span id="eyeLineLabel">EYE-LINE</span></div>
+    <div id="prompterViewport"></div>
+  </div>
+</div>
+
+<div id="countdownOverlay"><div id="countdownNum">3</div></div>
+
+<div id="bottomDock">
+  <div class="dock-row">
+    <div class="dock-group">
+      <button class="btn" id="scrollToggleBtn">Scroll: Off</button>
+      <button class="btn" id="resetScrollBtn">Top</button>
+      <button class="btn" id="aspectBtn">16:9</button>
+    </div>
+
+    <button id="recordBtn" aria-label="Start or stop recording"><div id="recordInner"></div></button>
+
+    <div class="dock-group">
+      <button class="btn" id="flipCamBtn">Flip</button>
+      <button class="btn active" id="mirrorBtn">Mirror</button>
+      <button class="btn" id="takesBtn">Takes (0)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Controls / Settings Drawer -->
+<div class="drawer" id="settingsDrawer">
+  <div class="drawer-head">
+    <h3>Teleprompter &amp; Camera Controls</h3>
+    <button class="btn btn-sm" data-close="settingsDrawer">Done</button>
+  </div>
+  <div class="drawer-body">
+    <div class="control-row">
+      <div class="control-label"><span>Scroll Speed</span><span id="speedVal">36 px/s</span></div>
+      <input type="range" id="speedRange" min="10" max="110" step="2" value="36" />
+      <div class="pill-row">
+        <button class="chip" data-speed="22">Slow</button>
+        <button class="chip" data-speed="36">Normal</button>
+        <button class="chip" data-speed="56">Brisk</button>
+        <button class="chip" data-speed="78">Fast</button>
+      </div>
+    </div>
+
+    <div class="control-row">
+      <div class="control-label"><span>Font Size</span><span id="fontVal">24 px</span></div>
+      <input type="range" id="fontRange" min="16" max="42" step="2" value="24" />
+      <div class="pill-row">
+        <button class="chip" data-font="18">S</button>
+        <button class="chip" data-font="24">M</button>
+        <button class="chip" data-font="30">L</button>
+        <button class="chip" data-font="36">XL</button>
+      </div>
+    </div>
+
+    <div class="control-row">
+      <div class="control-label"><span>Overlay Opacity</span><span id="opacityVal">68%</span></div>
+      <input type="range" id="opacityRange" min="25" max="95" step="5" value="68" />
+    </div>
+
+    <div class="control-row">
+      <div class="control-label"><span>Reading Window Height</span><span id="heightVal">46%</span></div>
+      <input type="range" id="heightRange" min="28" max="78" step="2" value="46" />
+    </div>
+
+    <div class="toggle-row">
+      <span>3-2-1 Countdown Before Record</span>
+      <input type="checkbox" id="countdownToggle" checked />
+    </div>
+
+    <div class="toggle-row">
+      <span>Auto-Start Scroll on Record</span>
+      <input type="checkbox" id="autoScrollToggle" checked />
+    </div>
+
+    <div class="toggle-row">
+      <span>Show Aspect Framing Guide</span>
+      <input type="checkbox" id="guideToggle" />
+    </div>
+  </div>
+</div>
+
+<!-- My Scripts Drawer -->
+<div class="drawer" id="scriptsDrawer">
+  <div class="drawer-head">
+    <h3>My Scripts</h3>
+    <div class="pill-row">
+      <button class="btn btn-sm btn-primary" id="newScriptBtn">+ New</button>
+      <button class="btn btn-sm" data-close="scriptsDrawer">Close</button>
+    </div>
+  </div>
+  <div class="drawer-body">
+    <div id="scriptList" style="display:flex;flex-direction:column;gap:8px;"></div>
+
+    <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:10px;">
+      <div class="control-label"><span>Edit Selected Script</span><span id="saveState">Saved locally</span></div>
+      <input class="field-input" id="editTitle" placeholder="Script title..." />
+      <div class="pill-row">
+        <button class="btn btn-sm" data-insert="# New Beat | Media Room\\n">+ Beat</button>
+        <button class="btn btn-sm" data-insert="[EXACT] ">+ [EXACT]</button>
+        <button class="btn btn-sm" data-insert="[RIFF]\\n- ">+ [RIFF]</button>
+        <button class="btn btn-sm" data-insert="[DIR] ">+ [DIR]</button>
+        <button class="btn btn-sm" data-insert="**emphasis**">+ Bold</button>
+      </div>
+      <textarea class="field-textarea" id="editBody" placeholder="Paste or write your script using [EXACT], [RIFF], [DIR], and # Beat Title | Setup"></textarea>
+      <div class="pill-row" style="justify-content:space-between;">
+        <div class="pill-row">
+          <button class="btn btn-primary" id="saveScriptBtn">Save &amp; Load</button>
+          <button class="btn" id="resetDefaultBtn">Reset Default</button>
+        </div>
+        <button class="btn btn-danger" id="deleteScriptBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Takes Review Drawer -->
+<div class="drawer" id="takesDrawer">
+  <div class="drawer-head">
+    <h3>Recorded Takes</h3>
+    <button class="btn btn-sm" data-close="takesDrawer">Close</button>
+  </div>
+  <div class="drawer-body" id="takesList">
+    <p style="color:var(--muted);font-size:13px;margin:0;">No takes recorded yet. Press the red button to start filming.</p>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function() {
+  const DEFAULT_SCRIPT_ID = "faith-video-2026";
+  const DEFAULT_SCRIPT_TITLE = "How God Built My Business When I Had Nothing";
+  const DEFAULT_SCRIPT_BODY = "# Beat 1: Intro Hook (0:00 to 0:45) | Media Room\n[DIR] Shot 1: Media room anchor. Tripod at eye level, 5 to 6 ft away, chest-up, facing main light. No channel intro. Start on topic in sentence one.\n[EXACT] Six months ago, I was paying **$3,000 a month** to be in a mastermind, and I landed my first client on **$500 retainers**. In August, I hit **$11,000** and I was traveling the world filming podcasts.\n[EXACT] Then the last two months happened. I faced **near eviction twice**. I'm **22**. And some of my friends who don't share my faith told me to **get a job**.\n[EXACT] That stretch tested my faith that **God provides**, and that **He is all-knowing**. And I didn't quit. Even in the hardest part, I was still on calls and still messaging people every day.\n[DIR] Pattern interrupt: pull phone off tripod, bring to arm's length for the next line, then set it back.\n[EXACT] So this is what **God built in my business when I had nothing**. And why I believe **it wasn't me**.\n[DIR] EDITOR: punch in on \"it wasn't me\" and put NOT ME on screen here.\n\n# Beat 2: The Climb (0:45 to 2:15) | Pool Walk\n[DIR] Shot 3: Pool or apartment walk and talk. Handheld at chest-to-eye height, slow walk facing the light. Calm voice.\n[RIFF]\n- Six months ago: paying $3,000 a month for a mastermind, first client on $500 retainers.\n- August peak: hit $11,000, traveling the world filming podcasts.\n- Say honestly how that season felt. Keep numbers to these exact facts.\n[EXACT] **1:30 Retention Line:** And then it all came down **faster than it went up**.\n\n# Beat 3: The Crash (2:15 to 3:30) | Pool Walk\n[DIR] Continue walk and talk, then cut to close-up handheld punch-in in media room for the raw honesty line.\n[RIFF]\n- Last two months: near eviction twice.\n- Non-faith friends told you to get a job. Say what that felt like and why you did not take it.\n- The test: does God really provide, and does He really know what He is doing?\n[EXACT] **3:00 Retention Line:** Near eviction. **Twice.** And people I care about telling me to **get a job**.\n\n# Beat 4: The Fight Nobody Posts (3:30 to 5:00) | Media Room\n[DIR] Media room anchor, then Shot 2 handheld punch-in (arm's length, shoulders up) on the honest admission.\n[EXACT] **3:30 Retention Line:** But the money wasn't the hardest part. **I'll be honest about that in a second.**\n[RIFF]\n- Openly fighting porn and idleness. Keep it plain and short, no extra details needed.\n- The test was not only money. It was who you were becoming when things got hard.\n- Even then, still working calls and messaging every day. Obedience plus action, not sitting around waiting.\n- Optional real detail: Dec 6 giving $20 to church when you had nearly nothing. Mornings start with silence, Bible, and prayer.\n[DIR] EDITOR: cut cleanly back to tripod shot right after the punch-in to reset attention.\n\n# Beat 5: Bible and Journal (5:00 to 6:00) | Desk Bible\n[DIR] Shot 4: Tripod wider and slightly above desk height so your open Bible and journal are in frame.\n[EXACT] **5:00 Retention Line:** Here's what I was reading and writing when I had **almost nothing**.\n[RIFF]\n- Read one real verse or journal line from the last two months out loud.\n- Look straight up into the lens and share the 30-second lesson God showed you in the quiet.\n\n# Beat 6: Made to Create, Faith and AI (6:00 to 7:30) | Media Room\n[DIR] Shot 5: Leave tripod locked. Stand up, walk out of frame to your screen, give a real AI command you use in your business, then walk back. Snap 2 thumbnail stills pointing at the screen (\"NOT ME\").\n[RIFF]\n- Gary Shank conversation on faith and AI earlier this year: people are fear-driven about AI.\n- We are made in God's image as creators. Use AI to create instead of shrinking in fear.\n- Show the AI doing real work. Tie it back: the tools are part of how you kept building.\n[EXACT] **7:00 Retention Line:** A lot of people are scared of AI. **I think that misses what we were made for.**\n[DIR] EDITOR: cut to my AI screen recording here, then cut back as I walk into frame.\n\n# Beat 7: Building Things That Change People (7:30 to 8:30) | Media Room\n[DIR] Media room anchor on tripod. Grounded, conversational delivery.\n[RIFF]\n- Real dream: build video games that change the person playing them and do real good in the world.\n- Reaching business owners: changing beliefs and behavior through games.\n- Connect it back: creating is part of being made in God's image.\n\n# Beat 8: The Vision (8:30 to 9:15) | Media Room\n[DIR] Media room anchor or handheld punch-in for intensity.\n[EXACT] **8:30 Retention Line:** So where is this all going? **It's bigger than money.**\n[RIFF]\n- God-given vision: first million, helping people build and cherish wealth, becoming a future husband and father.\n- Why the hard two months did not cancel the vision.\n\n# Beat 9: 2027 Vision Outro Monologue (9:15 to 10:00) | Media Room\n[DIR] Media room anchor, straight into the lens. Record 2 clean takes. Pause 2 seconds if you stumble and say EDITOR: cut that take, going again.\n[EXACT] **9:15 Retention Line:** If you remember one thing from this video, **remember this**.\n[EXACT] Look, this video is **step one of the journey**. If you want to watch what God actually does from here, **subscribe and hit the notification bell right now**, because I am about to tell you what I am building in **2027** and document the whole thing in real time.\n[EXACT] I am going from **debt to my first million**. Over the next three months, I am signing **10 retainer clients**. I am growing this YouTube channel to **100,000 subscribers** and Instagram to **1 million followers**. I am **losing the weight** and getting in the best shape of my life. I am hosting **live events right here in Austin**. And I am building the **video game company** I have dreamed about, creating games that change how people think and act.\n[EXACT] And none of it is just for me. I want to be **blessed so I can bless other people**. I do not know every step of how it happens, and **I do not need to know how**. This is **blessed by God**, and I am going to keep listening to Him and doing the work.\n[EXACT] You are here at **step one**. Subscribe, hit the bell, and come watch what happens next. And if you want to go deeper right now, go watch my podcast, **Signal vs Noise**. I will see you on the next one.\n[DIR] EDITOR: pop up Signal vs Noise end card here.";
+
+  const STORAGE_SCRIPTS_KEY = "signal_teleprompter_scripts_v1";
+  const STORAGE_SETTINGS_KEY = "signal_teleprompter_settings_v1";
+
+  const state = {
+    scripts: [],
+    activeScriptId: DEFAULT_SCRIPT_ID,
+    setupFilter: "ALL",
+    aspect: "16:9",
+    facingMode: "user",
+    mirrored: true,
+    scrolling: false,
+    recording: false,
+    countdownActive: false,
+    speed: 36,
+    fontSize: 24,
+    opacity: 68,
+    height: 46,
+    useCountdown: true,
+    autoScrollOnRec: true,
+    showGuide: false,
+    stream: null,
+    recorder: null,
+    chunks: [],
+    recStartMs: 0,
+    recTimerId: null,
+    rafId: null,
+    lastFrameMs: 0,
+    userTouching: false,
+    takes: []
+  };
+
+  const els = {
+    preview: document.getElementById("preview"),
+    frameBox: document.getElementById("frameBox"),
+    cameraNotice: document.getElementById("cameraNotice"),
+    cameraNoticeTitle: document.getElementById("cameraNoticeTitle"),
+    cameraNoticeText: document.getElementById("cameraNoticeText"),
+    retryCameraBtn: document.getElementById("retryCameraBtn"),
+    scriptOnlyBtn: document.getElementById("scriptOnlyBtn"),
+    prompterShell: document.getElementById("prompterShell"),
+    prompterViewport: document.getElementById("prompterViewport"),
+    scriptTitleBar: document.getElementById("scriptTitleBar"),
+    statusDot: document.getElementById("statusDot"),
+    recTimer: document.getElementById("recTimer"),
+    beatJump: document.getElementById("beatJump"),
+    countdownOverlay: document.getElementById("countdownOverlay"),
+    countdownNum: document.getElementById("countdownNum"),
+    recordBtn: document.getElementById("recordBtn"),
+    scrollToggleBtn: document.getElementById("scrollToggleBtn"),
+    resetScrollBtn: document.getElementById("resetScrollBtn"),
+    aspectBtn: document.getElementById("aspectBtn"),
+    flipCamBtn: document.getElementById("flipCamBtn"),
+    mirrorBtn: document.getElementById("mirrorBtn"),
+    takesBtn: document.getElementById("takesBtn"),
+    scriptsBtn: document.getElementById("scriptsBtn"),
+    settingsBtn: document.getElementById("settingsBtn"),
+    togglePrompterBtn: document.getElementById("togglePrompterBtn"),
+    settingsDrawer: document.getElementById("settingsDrawer"),
+    scriptsDrawer: document.getElementById("scriptsDrawer"),
+    takesDrawer: document.getElementById("takesDrawer"),
+    speedRange: document.getElementById("speedRange"),
+    speedVal: document.getElementById("speedVal"),
+    fontRange: document.getElementById("fontRange"),
+    fontVal: document.getElementById("fontVal"),
+    opacityRange: document.getElementById("opacityRange"),
+    opacityVal: document.getElementById("opacityVal"),
+    heightRange: document.getElementById("heightRange"),
+    heightVal: document.getElementById("heightVal"),
+    countdownToggle: document.getElementById("countdownToggle"),
+    autoScrollToggle: document.getElementById("autoScrollToggle"),
+    guideToggle: document.getElementById("guideToggle"),
+    scriptList: document.getElementById("scriptList"),
+    editTitle: document.getElementById("editTitle"),
+    editBody: document.getElementById("editBody"),
+    saveScriptBtn: document.getElementById("saveScriptBtn"),
+    newScriptBtn: document.getElementById("newScriptBtn"),
+    deleteScriptBtn: document.getElementById("deleteScriptBtn"),
+    resetDefaultBtn: document.getElementById("resetDefaultBtn"),
+    takesList: document.getElementById("takesList"),
+    toast: document.getElementById("toast")
+  };
+
+  let toastTimeout = null;
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => els.toast.classList.remove("show"), 2200);
+  }
+
+  function loadStorage() {
+    try {
+      const rawScripts = localStorage.getItem(STORAGE_SCRIPTS_KEY);
+      if (rawScripts) {
+        const parsed = JSON.parse(rawScripts);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          state.scripts = parsed;
+        }
+      }
+    } catch (e) {}
+
+    if (!state.scripts.length) {
+      state.scripts = [{
+        id: DEFAULT_SCRIPT_ID,
+        title: DEFAULT_SCRIPT_TITLE,
+        body: DEFAULT_SCRIPT_BODY
+      }];
+    }
+    state.activeScriptId = state.scripts[0].id;
+
+    try {
+      const rawSettings = localStorage.getItem(STORAGE_SETTINGS_KEY);
+      if (rawSettings) {
+        const s = JSON.parse(rawSettings);
+        if (typeof s.speed === "number") state.speed = s.speed;
+        if (typeof s.fontSize === "number") state.fontSize = s.fontSize;
+        if (typeof s.opacity === "number") state.opacity = s.opacity;
+        if (typeof s.height === "number") state.height = s.height;
+        if (typeof s.useCountdown === "boolean") state.useCountdown = s.useCountdown;
+        if (typeof s.autoScrollOnRec === "boolean") state.autoScrollOnRec = s.autoScrollOnRec;
+        if (typeof s.showGuide === "boolean") state.showGuide = s.showGuide;
+        if (s.activeScriptId && state.scripts.some(x => x.id === s.activeScriptId)) {
+          state.activeScriptId = s.activeScriptId;
+        }
+      }
+    } catch (e) {}
+  }
+
+  function saveStorage() {
+    try {
+      localStorage.setItem(STORAGE_SCRIPTS_KEY, JSON.stringify(state.scripts));
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify({
+        speed: state.speed,
+        fontSize: state.fontSize,
+        opacity: state.opacity,
+        height: state.height,
+        useCountdown: state.useCountdown,
+        autoScrollOnRec: state.autoScrollOnRec,
+        showGuide: state.showGuide,
+        activeScriptId: state.activeScriptId
+      }));
+    } catch (e) {}
+  }
+
+  function getActiveScript() {
+    return state.scripts.find(s => s.id === state.activeScriptId) || state.scripts[0];
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatInline(str) {
+    const safe = escapeHtml(str);
+    return safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  }
+
+  function parseScript(raw) {
+    const lines = raw.replace(/\r\n/g, "\n").split("\n");
+    const beats = [];
+    let currentBeat = null;
+    let currentBlock = null;
+
+    function ensureBeat() {
+      if (!currentBeat) {
+        currentBeat = { id: "beat-0", title: "Script", setup: "Media Room", blocks: [] };
+        beats.push(currentBeat);
+      }
+    }
+
+    function pushBlock(type, text) {
+      ensureBeat();
+      if (type === "riff") {
+        if (currentBlock && currentBlock.type === "riff") {
+          if (text) currentBlock.items.push(text);
+        } else {
+          currentBlock = { type: "riff", items: text ? [text] : [] };
+          currentBeat.blocks.push(currentBlock);
+        }
+      } else {
+        currentBlock = { type, text };
+        currentBeat.blocks.push(currentBlock);
+      }
+    }
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        if (currentBlock && currentBlock.type !== "riff") currentBlock = null;
+        continue;
+      }
+      if (line.startsWith("#")) {
+        const header = line.replace(/^#+\s*/, "");
+        const parts = header.split("|");
+        const title = (parts[0] || "Beat").trim();
+        const setup = (parts[1] || "Media Room").trim();
+        currentBeat = {
+          id: "beat-" + beats.length,
+          title,
+          setup,
+          blocks: []
+        };
+        beats.push(currentBeat);
+        currentBlock = null;
+        continue;
+      }
+      if (/^\[EXACT\]/i.test(line)) {
+        const text = line.replace(/^\[EXACT\]\s*/i, "").trim();
+        if (text) pushBlock("exact", text);
+        else currentBlock = { type: "exact", text: "" };
+        continue;
+      }
+      if (/^\[RIFF\]/i.test(line)) {
+        const text = line.replace(/^\[RIFF\]\s*/i, "").replace(/^[-*]\s*/, "").trim();
+        currentBlock = { type: "riff", items: text ? [text] : [] };
+        ensureBeat();
+        currentBeat.blocks.push(currentBlock);
+        continue;
+      }
+      if (/^\[DIR\]/i.test(line)) {
+        const text = line.replace(/^\[DIR\]\s*/i, "").trim();
+        if (text) pushBlock("dir", text);
+        continue;
+      }
+      if (/^[-*]\s+/.test(line)) {
+        const text = line.replace(/^[-*]\s+/, "").trim();
+        pushBlock("riff", text);
+        continue;
+      }
+      if (currentBlock && currentBlock.type === "riff") {
+        currentBlock.items.push(line);
+      } else if (currentBlock && currentBlock.type === "exact" && !currentBlock.text) {
+        currentBlock.text = line;
+        currentBeat.blocks.push(currentBlock);
+      } else {
+        pushBlock("exact", line);
+      }
+    }
+
+    return beats;
+  }
+
+  function renderPrompter() {
+    const script = getActiveScript();
+    els.scriptTitleBar.textContent = script.title;
+    const beats = parseScript(script.body);
+    const filtered = state.setupFilter === "ALL"
+      ? beats
+      : beats.filter(b => b.setup.toLowerCase() === state.setupFilter.toLowerCase());
+
+    els.beatJump.innerHTML = "";
+    const defaultOpt = document.createElement("option");
+    defaultOpt.value = "";
+    defaultOpt.textContent = "Jump to beat...";
+    els.beatJump.appendChild(defaultOpt);
+
+    if (!filtered.length) {
+      els.prompterViewport.innerHTML = '<div style="padding:20px;color:var(--muted);font-size:14px;">No beats match this setup filter. Tap All Beats to view the full script.</div>';
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const beat of filtered) {
+      const opt = document.createElement("option");
+      opt.value = beat.id;
+      opt.textContent = beat.title;
+      els.beatJump.appendChild(opt);
+
+      const sec = document.createElement("section");
+      sec.className = "beat-section";
+      sec.id = beat.id;
+
+      const head = document.createElement("div");
+      head.className = "beat-header";
+      head.innerHTML = '<span class="beat-title">' + escapeHtml(beat.title) + '</span><span class="beat-setup">' + escapeHtml(beat.setup) + '</span>';
+      sec.appendChild(head);
+
+      for (const block of beat.blocks) {
+        const div = document.createElement("div");
+        if (block.type === "exact") {
+          div.className = "block block-exact";
+          div.innerHTML = '<div class="block-badge">SAY EXACT</div><div>' + formatInline(block.text) + '</div>';
+        } else if (block.type === "riff") {
+          div.className = "block block-riff";
+          const itemsHtml = block.items.map(item => "<li>" + formatInline(item) + "</li>").join("");
+          div.innerHTML = '<div class="block-badge">RIFF BULLETS</div><ul>' + itemsHtml + '</ul>';
+        } else {
+          div.className = "block block-dir";
+          const isEditor = /^EDITOR:/i.test(block.text);
+          const label = isEditor ? "AI EDITOR" : "DIRECTION";
+          div.innerHTML = '<span class="block-badge">' + label + '</span><span>' + formatInline(block.text) + '</span>';
+        }
+        sec.appendChild(div);
+      }
+
+      frag.appendChild(sec);
+    }
+
+    els.prompterViewport.innerHTML = "";
+    els.prompterViewport.appendChild(frag);
+  }
+
+  function applySettingsUI() {
+    document.documentElement.style.setProperty("--font-size", state.fontSize + "px");
+    document.documentElement.style.setProperty("--overlay-opacity", (state.opacity / 100).toFixed(2));
+    document.documentElement.style.setProperty("--prompter-height", state.height + "vh");
+
+    els.speedRange.value = String(state.speed);
+    els.speedVal.textContent = state.speed + " px/s";
+    els.fontRange.value = String(state.fontSize);
+    els.fontVal.textContent = state.fontSize + " px";
+    els.opacityRange.value = String(state.opacity);
+    els.opacityVal.textContent = state.opacity + "%";
+    els.heightRange.value = String(state.height);
+    els.heightVal.textContent = state.height + "%";
+    els.countdownToggle.checked = state.useCountdown;
+    els.autoScrollToggle.checked = state.autoScrollOnRec;
+    els.guideToggle.checked = state.showGuide;
+    els.aspectBtn.textContent = state.aspect;
+    els.preview.classList.toggle("mirrored", state.mirrored);
+    els.mirrorBtn.classList.toggle("active", state.mirrored);
+    updateFrameGuide();
+  }
+
+  function updateFrameGuide() {
+    if (!state.showGuide) {
+      els.frameBox.classList.remove("active");
+      return;
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const targetRatio = state.aspect === "16:9" ? (16 / 9) : (9 / 16);
+    let w = vw * 0.94;
+    let h = w / targetRatio;
+    if (h > vh * 0.92) {
+      h = vh * 0.92;
+      w = h * targetRatio;
+    }
+    els.frameBox.style.width = Math.round(w) + "px";
+    els.frameBox.style.height = Math.round(h) + "px";
+    els.frameBox.classList.add("active");
+  }
+
+  /* Camera & MediaRecorder */
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      els.cameraNoticeTitle.textContent = "Camera API Unavailable";
+      els.cameraNoticeText.textContent = "Open this link in iPhone Safari or Chrome over HTTPS to record video. You can still use Script-Only Mode now.";
+      els.cameraNotice.classList.add("visible");
+      return false;
+    }
+
+    stopCameraTracks();
+
+    const idealWidth = state.aspect === "16:9" ? 1920 : 1080;
+    const idealHeight = state.aspect === "16:9" ? 1080 : 1920;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: state.facingMode },
+          width: { ideal: idealWidth },
+          height: { ideal: idealHeight }
+        },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true
+        }
+      });
+      state.stream = stream;
+      els.preview.srcObject = stream;
+      await els.preview.play().catch(() => {});
+      els.cameraNotice.classList.remove("visible");
+      return true;
+    } catch (err) {
+      els.cameraNoticeTitle.textContent = "Camera Permission Needed";
+      els.cameraNoticeText.textContent = "Allow camera and microphone access in Safari to record while reading. (" + (err && err.message ? err.message : "Permission denied") + ")";
+      els.cameraNotice.classList.add("visible");
+      return false;
+    }
+  }
+
+  function stopCameraTracks() {
+    if (state.stream) {
+      for (const t of state.stream.getTracks()) t.stop();
+      state.stream = null;
+    }
+  }
+
+  function pickMimeType() {
+    if (typeof MediaRecorder === "undefined") return "";
+    const candidates = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm"
+    ];
+    for (const mime of candidates) {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mime)) {
+        return mime;
+      }
+    }
+    return "";
+  }
+
+  function formatDuration(ms) {
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return m + ":" + s;
+  }
+
+  async function runCountdown() {
+    state.countdownActive = true;
+    els.countdownOverlay.classList.add("active");
+    for (const n of [3, 2, 1]) {
+      if (!state.countdownActive) return false;
+      els.countdownNum.textContent = String(n);
+      await new Promise(r => setTimeout(r, 850));
+    }
+    els.countdownOverlay.classList.remove("active");
+    state.countdownActive = false;
+    return true;
+  }
+
+  async function beginRecording() {
+    if (!state.stream) {
+      const ok = await startCamera();
+      if (!ok) return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      showToast("MediaRecorder requires iOS Safari 14.5+ or modern Chrome");
+      return;
+    }
+
+    if (state.useCountdown) {
+      const done = await runCountdown();
+      if (!done) return;
+    }
+
+    state.chunks = [];
+    const mimeType = pickMimeType();
+    try {
+      state.recorder = mimeType
+        ? new MediaRecorder(state.stream, { mimeType })
+        : new MediaRecorder(state.stream);
+    } catch (e) {
+      state.recorder = new MediaRecorder(state.stream);
+    }
+
+    const activeMime = state.recorder.mimeType || mimeType || "video/mp4";
+
+    state.recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) state.chunks.push(ev.data);
+    };
+
+    state.recorder.onstop = () => {
+      const blob = new Blob(state.chunks, { type: activeMime });
+      const durationMs = Date.now() - state.recStartMs;
+      const ext = activeMime.includes("webm") ? "webm" : "mp4";
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const filename = "signal-take-" + (state.takes.length + 1) + "-" + stamp + "." + ext;
+      const url = URL.createObjectURL(blob);
+
+      state.takes.unshift({
+        id: "take-" + Date.now(),
+        number: state.takes.length + 1,
+        blob,
+        url,
+        mime: activeMime,
+        filename,
+        duration: formatDuration(durationMs),
+        sizeMb: (blob.size / (1024 * 1024)).toFixed(1)
+      });
+
+      renderTakes();
+      openDrawer("takesDrawer");
+      showToast("Take saved to tray. Tap Save Video to export.");
+    };
+
+    state.recorder.start(1000);
+    state.recording = true;
+    state.recStartMs = Date.now();
+    els.recordBtn.classList.add("recording");
+    els.statusDot.classList.add("recording");
+    els.recTimer.textContent = "00:00";
+    els.recTimer.classList.add("active");
+
+    clearInterval(state.recTimerId);
+    state.recTimerId = setInterval(() => {
+      els.recTimer.textContent = formatDuration(Date.now() - state.recStartMs);
+    }, 500);
+
+    if (state.autoScrollOnRec) {
+      setScrolling(true);
+    }
+  }
+
+  function stopRecording() {
+    if (state.countdownActive) {
+      state.countdownActive = false;
+      els.countdownOverlay.classList.remove("active");
+      return;
+    }
+    if (!state.recording) return;
+    state.recording = false;
+    clearInterval(state.recTimerId);
+    els.recordBtn.classList.remove("recording");
+    els.statusDot.classList.remove("recording");
+    els.recTimer.classList.remove("active");
+    setScrolling(false);
+    if (state.recorder && state.recorder.state !== "inactive") {
+      state.recorder.stop();
+    }
+  }
+
+  /* Smooth auto-scroll with manual touch override */
+  function setScrolling(on) {
+    state.scrolling = on;
+    els.scrollToggleBtn.textContent = on ? "Scroll: On" : "Scroll: Off";
+    els.scrollToggleBtn.classList.toggle("active", on);
+    if (on) {
+      state.lastFrameMs = performance.now();
+      if (!state.rafId) state.rafId = requestAnimationFrame(scrollTick);
+    } else if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = null;
+    }
+  }
+
+  function scrollTick(now) {
+    if (!state.scrolling) {
+      state.rafId = null;
+      return;
+    }
+    const dt = (now - state.lastFrameMs) / 1000;
+    state.lastFrameMs = now;
+    if (!state.userTouching && dt > 0 && dt < 0.25) {
+      const vp = els.prompterViewport;
+      vp.scrollTop += state.speed * dt;
+      if (vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 4) {
+        setScrolling(false);
+        showToast("Reached end of script");
+        return;
+      }
+    }
+    state.rafId = requestAnimationFrame(scrollTick);
+  }
+
+  els.prompterViewport.addEventListener("touchstart", () => { state.userTouching = true; }, { passive: true });
+  els.prompterViewport.addEventListener("touchend", () => {
+    setTimeout(() => { state.userTouching = false; state.lastFrameMs = performance.now(); }, 350);
+  }, { passive: true });
+  els.prompterViewport.addEventListener("wheel", () => {
+    state.userTouching = true;
+    clearTimeout(els.prompterViewport._wheelTimer);
+    els.prompterViewport._wheelTimer = setTimeout(() => {
+      state.userTouching = false;
+      state.lastFrameMs = performance.now();
+    }, 500);
+  }, { passive: true });
+
+  /* Takes UI */
+  function renderTakes() {
+    els.takesBtn.textContent = "Takes (" + state.takes.length + ")";
+    if (!state.takes.length) {
+      els.takesList.innerHTML = '<p style="color:var(--muted);font-size:13px;margin:0;">No takes recorded yet. Press the red button to start filming.</p>';
+      return;
+    }
+    els.takesList.innerHTML = "";
+    for (const take of state.takes) {
+      const card = document.createElement("div");
+      card.className = "take-card";
+
+      const meta = document.createElement("div");
+      meta.className = "take-meta";
+      meta.innerHTML = '<strong>Take ' + take.number + ' (' + take.duration + ')</strong><span>' + take.sizeMb + ' MB</span>';
+
+      const vid = document.createElement("video");
+      vid.src = take.url;
+      vid.controls = true;
+      vid.playsInline = true;
+
+      const actions = document.createElement("div");
+      actions.className = "pill-row";
+
+      const shareBtn = document.createElement("button");
+      shareBtn.className = "btn btn-primary";
+      shareBtn.textContent = "Save / Share Video";
+      shareBtn.onclick = async () => {
+        try {
+          const file = new File([take.blob], take.filename, { type: take.mime });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: take.filename });
+            return;
+          }
+        } catch (e) {
+          if (e && e.name === "AbortError") return;
+        }
+        triggerDownload(take);
+      };
+
+      const dlBtn = document.createElement("button");
+      dlBtn.className = "btn";
+      dlBtn.textContent = "Download File";
+      dlBtn.onclick = () => triggerDownload(take);
+
+      const delBtn = document.createElement("button");
+      delBtn.className = "btn btn-danger";
+      delBtn.textContent = "Discard";
+      delBtn.onclick = () => {
+        URL.revokeObjectURL(take.url);
+        state.takes = state.takes.filter(t => t.id !== take.id);
+        renderTakes();
+      };
+
+      actions.appendChild(shareBtn);
+      actions.appendChild(dlBtn);
+      actions.appendChild(delBtn);
+
+      card.appendChild(meta);
+      card.appendChild(vid);
+      card.appendChild(actions);
+      els.takesList.appendChild(card);
+    }
+  }
+
+  function triggerDownload(take) {
+    const a = document.createElement("a");
+    a.href = take.url;
+    a.download = take.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast("Downloading " + take.filename);
+  }
+
+  /* Scripts Manager */
+  function renderScriptsDrawer() {
+    els.scriptList.innerHTML = "";
+    const active = getActiveScript();
+    for (const s of state.scripts) {
+      const row = document.createElement("div");
+      row.className = "script-item" + (s.id === active.id ? " selected" : "");
+      const title = document.createElement("span");
+      title.className = "script-item-title";
+      title.textContent = s.title;
+      const loadBtn = document.createElement("button");
+      loadBtn.className = "btn btn-sm" + (s.id === active.id ? " active" : "");
+      loadBtn.textContent = s.id === active.id ? "Active" : "Load";
+      loadBtn.onclick = () => {
+        state.activeScriptId = s.id;
+        state.setupFilter = "ALL";
+        updateSetupChips();
+        saveStorage();
+        renderPrompter();
+        renderScriptsDrawer();
+        els.prompterViewport.scrollTop = 0;
+        showToast("Loaded: " + s.title);
+      };
+      row.appendChild(title);
+      row.appendChild(loadBtn);
+      els.scriptList.appendChild(row);
+    }
+    els.editTitle.value = active.title;
+    els.editBody.value = active.body;
+  }
+
+  /* Drawers */
+  function closeAllDrawers() {
+    els.settingsDrawer.classList.remove("open");
+    els.scriptsDrawer.classList.remove("open");
+    els.takesDrawer.classList.remove("open");
+  }
+  function openDrawer(id) {
+    closeAllDrawers();
+    document.getElementById(id).classList.add("open");
+  }
+
+  function updateSetupChips() {
+    document.querySelectorAll("#setupBar .chip[data-setup]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.setup === state.setupFilter);
+    });
+  }
+
+  /* Event bindings */
+  els.recordBtn.addEventListener("click", () => {
+    if (state.recording || state.countdownActive) stopRecording();
+    else beginRecording();
+  });
+
+  els.scrollToggleBtn.addEventListener("click", () => setScrolling(!state.scrolling));
+  els.resetScrollBtn.addEventListener("click", () => {
+    els.prompterViewport.scrollTop = 0;
+    showToast("Back to top");
+  });
+
+  els.aspectBtn.addEventListener("click", async () => {
+    if (state.recording) {
+      showToast("Stop recording to switch aspect ratio");
+      return;
+    }
+    state.aspect = state.aspect === "16:9" ? "9:16" : "16:9";
+    applySettingsUI();
+    showToast(state.aspect === "16:9" ? "16:9 Landscape (YouTube)" : "9:16 Portrait (Reels)");
+    if (state.stream) await startCamera();
+  });
+
+  els.flipCamBtn.addEventListener("click", async () => {
+    if (state.recording) {
+      showToast("Stop recording to flip camera");
+      return;
+    }
+    state.facingMode = state.facingMode === "user" ? "environment" : "user";
+    state.mirrored = state.facingMode === "user";
+    applySettingsUI();
+    await startCamera();
+    showToast(state.facingMode === "user" ? "Front camera" : "Back camera");
+  });
+
+  els.mirrorBtn.addEventListener("click", () => {
+    state.mirrored = !state.mirrored;
+    applySettingsUI();
+  });
+
+  els.takesBtn.addEventListener("click", () => openDrawer("takesDrawer"));
+  els.settingsBtn.addEventListener("click", () => openDrawer("settingsDrawer"));
+  els.scriptsBtn.addEventListener("click", () => {
+    renderScriptsDrawer();
+    openDrawer("scriptsDrawer");
+  });
+
+  els.togglePrompterBtn.addEventListener("click", () => {
+    const min = els.prompterShell.classList.toggle("minimized");
+    els.togglePrompterBtn.textContent = min ? "Show" : "Hide";
+  });
+
+  document.querySelectorAll("[data-close]").forEach(btn => {
+    btn.addEventListener("click", closeAllDrawers);
+  });
+
+  document.querySelectorAll("#setupBar .chip[data-setup]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.setupFilter = btn.dataset.setup;
+      updateSetupChips();
+      renderPrompter();
+      els.prompterViewport.scrollTop = 0;
+    });
+  });
+
+  els.beatJump.addEventListener("change", () => {
+    const id = els.beatJump.value;
+    if (!id) return;
+    const target = document.getElementById(id);
+    if (target) {
+      els.prompterViewport.scrollTop = Math.max(0, target.offsetTop - 16);
+    }
+    els.beatJump.value = "";
+  });
+
+  els.speedRange.addEventListener("input", () => {
+    state.speed = Number(els.speedRange.value);
+    applySettingsUI();
+    saveStorage();
+  });
+  document.querySelectorAll("[data-speed]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.speed = Number(btn.dataset.speed);
+      applySettingsUI();
+      saveStorage();
+    });
+  });
+
+  els.fontRange.addEventListener("input", () => {
+    state.fontSize = Number(els.fontRange.value);
+    applySettingsUI();
+    saveStorage();
+  });
+  document.querySelectorAll("[data-font]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.fontSize = Number(btn.dataset.font);
+      applySettingsUI();
+      saveStorage();
+    });
+  });
+
+  els.opacityRange.addEventListener("input", () => {
+    state.opacity = Number(els.opacityRange.value);
+    applySettingsUI();
+    saveStorage();
+  });
+
+  els.heightRange.addEventListener("input", () => {
+    state.height = Number(els.heightRange.value);
+    applySettingsUI();
+    saveStorage();
+  });
+
+  els.countdownToggle.addEventListener("change", () => {
+    state.useCountdown = els.countdownToggle.checked;
+    saveStorage();
+  });
+  els.autoScrollToggle.addEventListener("change", () => {
+    state.autoScrollOnRec = els.autoScrollToggle.checked;
+    saveStorage();
+  });
+  els.guideToggle.addEventListener("change", () => {
+    state.showGuide = els.guideToggle.checked;
+    applySettingsUI();
+    saveStorage();
+  });
+
+  document.querySelectorAll("[data-insert]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const snippet = btn.dataset.insert.replace(/\\n/g, "\n");
+      const ta = els.editBody;
+      const start = ta.selectionStart || 0;
+      const end = ta.selectionEnd || 0;
+      ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+      ta.selectionStart = ta.selectionEnd = start + snippet.length;
+      ta.focus();
+    });
+  });
+
+  els.saveScriptBtn.addEventListener("click", () => {
+    const active = getActiveScript();
+    active.title = els.editTitle.value.trim() || "Untitled Script";
+    active.body = els.editBody.value;
+    saveStorage();
+    renderPrompter();
+    renderScriptsDrawer();
+    showToast("Script saved");
+  });
+
+  els.newScriptBtn.addEventListener("click", () => {
+    const id = "script-" + Date.now();
+    state.scripts.unshift({
+      id,
+      title: "New Video Script",
+      body: "# Beat 1: Hook | Media Room\n[DIR] Tripod eye level, start on topic in sentence one.\n[EXACT] Write your **exact opening hook** here.\n[RIFF]\n- Key story point one\n- Key story point two\n[DIR] EDITOR: punch in on key line."
+    });
+    state.activeScriptId = id;
+    saveStorage();
+    renderPrompter();
+    renderScriptsDrawer();
+    showToast("Created new script");
+  });
+
+  els.deleteScriptBtn.addEventListener("click", () => {
+    if (state.scripts.length <= 1) {
+      showToast("Keep at least one script");
+      return;
+    }
+    state.scripts = state.scripts.filter(s => s.id !== state.activeScriptId);
+    state.activeScriptId = state.scripts[0].id;
+    saveStorage();
+    renderPrompter();
+    renderScriptsDrawer();
+    showToast("Script deleted");
+  });
+
+  els.resetDefaultBtn.addEventListener("click", () => {
+    const existing = state.scripts.find(s => s.id === DEFAULT_SCRIPT_ID);
+    if (existing) {
+      existing.title = DEFAULT_SCRIPT_TITLE;
+      existing.body = DEFAULT_SCRIPT_BODY;
+    } else {
+      state.scripts.unshift({
+        id: DEFAULT_SCRIPT_ID,
+        title: DEFAULT_SCRIPT_TITLE,
+        body: DEFAULT_SCRIPT_BODY
+      });
+    }
+    state.activeScriptId = DEFAULT_SCRIPT_ID;
+    saveStorage();
+    renderPrompter();
+    renderScriptsDrawer();
+    showToast("Default faith script restored");
+  });
+
+  els.retryCameraBtn.addEventListener("click", startCamera);
+  els.scriptOnlyBtn.addEventListener("click", () => {
+    els.cameraNotice.classList.remove("visible");
+    showToast("Script-Only Mode active");
+  });
+
+  window.addEventListener("resize", updateFrameGuide);
+
+  /* Boot */
+  loadStorage();
+  applySettingsUI();
+  renderPrompter();
+  renderTakes();
+  startCamera();
+})();
+</script>
+</body>
+</html>

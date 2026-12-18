@@ -659,9 +659,128 @@
   }
   #toast.show { transform: translate(-50%, 0); }
 
+
+  /* Portrait-held phone while 16:9 is selected: show the camera as a horizontal 16:9 box */
+  #stage { background: #050507; }
+  body.portrait-hold-169 #preview {
+    width: 100vw;
+    height: calc(100vw * 9 / 16);
+    max-height: 100vh;
+    border-top: 1px solid rgba(245, 158, 11, 0.35);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+  }
+
+  #rotatePill {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+    z-index: 25;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 999px;
+    background: rgba(18, 19, 24, 0.92);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    color: #fde68a;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  #rotatePill.visible { display: flex; }
+  #rotatePillDismiss {
+    appearance: none;
+    border: none;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fde68a;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  #railTimer, .rail-only { display: none; }
+
+  /* Sideways iPhone: slim right control rail, wide horizontal eye-line prompter */
+  @media (orientation: landscape) and (max-height: 540px) {
+    :root { --prompter-height-landscape: 62vh; }
+
+    #prompterShell {
+      left: env(safe-area-inset-left, 0px);
+      right: calc(78px + env(safe-area-inset-right, 0px));
+      transform: none;
+      width: auto;
+      height: var(--prompter-height-landscape, 62vh);
+      border-radius: 0 0 14px 0;
+    }
+    #prompterShell.minimized {
+      height: calc(40px + env(safe-area-inset-top, 0px));
+    }
+    #topBar { display: none; }
+    #setupBar { padding: 5px 10px; gap: 5px; }
+    #setupBar .chip { padding: 4px 9px; font-size: 11px; }
+    #eyeLineBand { top: 8px; height: 40px; }
+    #prompterViewport { padding: 10px 14px 60px; scrollbar-width: none; }
+    #prompterViewport::-webkit-scrollbar { display: none; }
+    #prompterViewport .beat-section { margin-bottom: 12px; }
+    #prompterViewport .beat-header { margin-bottom: 6px; padding-bottom: 3px; }
+    #prompterViewport .block { margin-bottom: 8px; padding: 7px 10px; }
+    #prompterViewport .block-badge { margin-bottom: 3px; }
+
+    #bottomDock {
+      top: 0;
+      bottom: 0;
+      left: auto;
+      right: 0;
+      width: calc(74px + env(safe-area-inset-right, 0px));
+      padding: 6px calc(6px + env(safe-area-inset-right, 0px)) 6px 4px;
+      background: linear-gradient(to left, rgba(9, 9, 11, 0.9) 55%, rgba(9, 9, 11, 0));
+      justify-content: center;
+    }
+    .dock-row {
+      width: auto;
+      height: 100%;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+    .dock-group { flex-direction: column; gap: 5px; }
+    .dock-row .btn {
+      padding: 5px 6px;
+      font-size: 10px;
+      border-radius: 8px;
+      min-width: 58px;
+    }
+    #railTimer {
+      display: none;
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    #railTimer.active { display: inline-block; }
+    .rail-only { display: inline-block; }
+    #recordBtn { width: 54px; height: 54px; border-width: 3px; }
+    #recordInner { width: 40px; height: 40px; }
+    #recordBtn.recording #recordInner { width: 20px; height: 20px; border-radius: 5px; }
+    #mirrorBtn, #resetScrollBtn { display: none; }
+
+    .drawer { width: min(100%, 560px); max-height: 92vh; }
+    #toast { top: auto; bottom: 10px; }
+    #rotatePill { display: none !important; }
+  }
+
   /* Landscape phone optimization: keep prompter tight near the top lens */
   @media (orientation: landscape) and (max-height: 520px) {
-    :root { --prompter-height: 54vh; }
     #recordBtn { width: 56px; height: 56px; }
     #recordInner { width: 40px; height: 40px; }
     #bottomDock { padding: 6px 14px calc(8px + env(safe-area-inset-bottom, 0px)); }
@@ -714,6 +833,12 @@
   </div>
 </div>
 
+<div id="rotatePill" role="status">
+  <span>Rotate phone sideways for horizontal 16:9</span>
+  <button id="aspectPillBtn" class="btn btn-sm" type="button">16:9</button>
+  <button id="rotatePillDismiss" type="button" aria-label="Dismiss">x</button>
+</div>
+
 <div id="countdownOverlay"><div id="countdownNum">3</div></div>
 
 <div id="bottomDock">
@@ -724,12 +849,16 @@
       <button class="btn" id="aspectBtn">16:9</button>
     </div>
 
+    <span id="railTimer">00:00</span>
     <button id="recordBtn" aria-label="Start or stop recording"><div id="recordInner"></div></button>
 
     <div class="dock-group">
       <button class="btn" id="flipCamBtn">Flip</button>
       <button class="btn active" id="mirrorBtn">Mirror</button>
       <button class="btn" id="takesBtn">Takes (0)</button>
+      <button class="btn rail-only" id="railScriptsBtn">Scripts</button>
+      <button class="btn rail-only" id="railSettingsBtn">Settings</button>
+      <button class="btn rail-only" id="railHideBtn">Hide</button>
     </div>
   </div>
 </div>
@@ -771,6 +900,14 @@
     <div class="control-row">
       <div class="control-label"><span>Reading Window Height</span><span id="heightVal">46%</span></div>
       <input type="range" id="heightRange" min="28" max="78" step="2" value="46" />
+    </div>
+
+    <div class="control-row">
+      <div class="control-label"><span>Video Format</span><span id="aspectSettingVal">16:9 Landscape (YouTube)</span></div>
+      <div class="pill-row">
+        <button class="chip active" id="aspectSet169" data-aspect="16:9">16:9 Horizontal (YouTube)</button>
+        <button class="chip" id="aspectSet916" data-aspect="9:16">9:16 Vertical (Reels)</button>
+      </div>
     </div>
 
     <div class="toggle-row">
@@ -860,6 +997,8 @@
     fontSize: 24,
     opacity: 68,
     height: 46,
+    landscapeHeight: 62,
+    rotatePillDismissed: false,
     useCountdown: true,
     autoScrollOnRec: true,
     showGuide: false,
@@ -910,6 +1049,16 @@
     opacityRange: document.getElementById("opacityRange"),
     opacityVal: document.getElementById("opacityVal"),
     heightRange: document.getElementById("heightRange"),
+    rotatePill: document.getElementById("rotatePill"),
+    rotatePillDismiss: document.getElementById("rotatePillDismiss"),
+    aspectPillBtn: document.getElementById("aspectPillBtn"),
+    aspectSet169: document.getElementById("aspectSet169"),
+    aspectSet916: document.getElementById("aspectSet916"),
+    aspectSettingVal: document.getElementById("aspectSettingVal"),
+    railTimer: document.getElementById("railTimer"),
+    railScriptsBtn: document.getElementById("railScriptsBtn"),
+    railSettingsBtn: document.getElementById("railSettingsBtn"),
+    railHideBtn: document.getElementById("railHideBtn"),
     heightVal: document.getElementById("heightVal"),
     countdownToggle: document.getElementById("countdownToggle"),
     autoScrollToggle: document.getElementById("autoScrollToggle"),
@@ -961,6 +1110,8 @@
         if (typeof s.fontSize === "number") state.fontSize = s.fontSize;
         if (typeof s.opacity === "number") state.opacity = s.opacity;
         if (typeof s.height === "number") state.height = s.height;
+        if (typeof s.landscapeHeight === "number") state.landscapeHeight = s.landscapeHeight;
+        if (s.aspect === "16:9" || s.aspect === "9:16") state.aspect = s.aspect;
         if (typeof s.useCountdown === "boolean") state.useCountdown = s.useCountdown;
         if (typeof s.autoScrollOnRec === "boolean") state.autoScrollOnRec = s.autoScrollOnRec;
         if (typeof s.showGuide === "boolean") state.showGuide = s.showGuide;
@@ -979,6 +1130,8 @@
         fontSize: state.fontSize,
         opacity: state.opacity,
         height: state.height,
+        landscapeHeight: state.landscapeHeight,
+        aspect: state.aspect,
         useCountdown: state.useCountdown,
         autoScrollOnRec: state.autoScrollOnRec,
         showGuide: state.showGuide,
@@ -1149,10 +1302,37 @@
     els.prompterViewport.appendChild(frag);
   }
 
+  function isLandscapePhone() {
+    return window.innerWidth > window.innerHeight && window.innerHeight <= 540;
+  }
+
+  function updateOrientationUI() {
+    const portrait = window.innerHeight >= window.innerWidth;
+    const hold169 = portrait && state.aspect === "16:9";
+    document.body.classList.toggle("portrait-hold-169", hold169);
+    els.rotatePill.classList.toggle("visible", hold169 && !state.rotatePillDismissed);
+  }
+
+  async function setAspect(next) {
+    if (state.recording) {
+      showToast("Stop recording to switch aspect ratio");
+      return;
+    }
+    state.aspect = next;
+    state.rotatePillDismissed = false;
+    applySettingsUI();
+    saveStorage();
+    showToast(state.aspect === "16:9" ? "16:9 Horizontal (YouTube)" : "9:16 Vertical (Reels)");
+    if (state.stream) await startCamera();
+  }
+
   function applySettingsUI() {
     document.documentElement.style.setProperty("--font-size", state.fontSize + "px");
     document.documentElement.style.setProperty("--overlay-opacity", (state.opacity / 100).toFixed(2));
     document.documentElement.style.setProperty("--prompter-height", state.height + "vh");
+    document.documentElement.style.setProperty("--prompter-height-landscape", state.landscapeHeight + "vh");
+    const land = isLandscapePhone();
+    const shownHeight = land ? state.landscapeHeight : state.height;
 
     els.speedRange.value = String(state.speed);
     els.speedVal.textContent = state.speed + " px/s";
@@ -1160,12 +1340,17 @@
     els.fontVal.textContent = state.fontSize + " px";
     els.opacityRange.value = String(state.opacity);
     els.opacityVal.textContent = state.opacity + "%";
-    els.heightRange.value = String(state.height);
-    els.heightVal.textContent = state.height + "%";
+    els.heightRange.value = String(shownHeight);
+    els.heightVal.textContent = shownHeight + "%";
     els.countdownToggle.checked = state.useCountdown;
     els.autoScrollToggle.checked = state.autoScrollOnRec;
     els.guideToggle.checked = state.showGuide;
     els.aspectBtn.textContent = state.aspect;
+    els.aspectPillBtn.textContent = state.aspect;
+    els.aspectSet169.classList.toggle("active", state.aspect === "16:9");
+    els.aspectSet916.classList.toggle("active", state.aspect === "9:16");
+    els.aspectSettingVal.textContent = state.aspect === "16:9" ? "16:9 Landscape (YouTube)" : "9:16 Portrait (Reels)";
+    updateOrientationUI();
     els.preview.classList.toggle("mirrored", state.mirrored);
     els.mirrorBtn.classList.toggle("active", state.mirrored);
     updateFrameGuide();
@@ -1209,7 +1394,8 @@
         video: {
           facingMode: { ideal: state.facingMode },
           width: { ideal: idealWidth },
-          height: { ideal: idealHeight }
+          height: { ideal: idealHeight },
+          aspectRatio: { ideal: state.aspect === "16:9" ? (16 / 9) : (9 / 16) }
         },
         audio: {
           echoCancellation: true,
@@ -1335,10 +1521,14 @@
     els.statusDot.classList.add("recording");
     els.recTimer.textContent = "00:00";
     els.recTimer.classList.add("active");
+    els.railTimer.textContent = "00:00";
+    els.railTimer.classList.add("active");
 
     clearInterval(state.recTimerId);
     state.recTimerId = setInterval(() => {
-      els.recTimer.textContent = formatDuration(Date.now() - state.recStartMs);
+      const t = formatDuration(Date.now() - state.recStartMs);
+      els.recTimer.textContent = t;
+      els.railTimer.textContent = t;
     }, 500);
 
     if (state.autoScrollOnRec) {
@@ -1358,6 +1548,7 @@
     els.recordBtn.classList.remove("recording");
     els.statusDot.classList.remove("recording");
     els.recTimer.classList.remove("active");
+    els.railTimer.classList.remove("active");
     setScrolling(false);
     if (state.recorder && state.recorder.state !== "inactive") {
       state.recorder.stop();
@@ -1545,15 +1736,19 @@
     showToast("Back to top");
   });
 
-  els.aspectBtn.addEventListener("click", async () => {
-    if (state.recording) {
-      showToast("Stop recording to switch aspect ratio");
-      return;
-    }
-    state.aspect = state.aspect === "16:9" ? "9:16" : "16:9";
-    applySettingsUI();
-    showToast(state.aspect === "16:9" ? "16:9 Landscape (YouTube)" : "9:16 Portrait (Reels)");
-    if (state.stream) await startCamera();
+  els.aspectBtn.addEventListener("click", () => setAspect(state.aspect === "16:9" ? "9:16" : "16:9"));
+  els.aspectPillBtn.addEventListener("click", () => setAspect(state.aspect === "16:9" ? "9:16" : "16:9"));
+  els.aspectSet169.addEventListener("click", () => setAspect("16:9"));
+  els.aspectSet916.addEventListener("click", () => setAspect("9:16"));
+  els.rotatePillDismiss.addEventListener("click", () => {
+    state.rotatePillDismissed = true;
+    updateOrientationUI();
+  });
+  els.railScriptsBtn.addEventListener("click", () => els.scriptsBtn.click());
+  els.railSettingsBtn.addEventListener("click", () => els.settingsBtn.click());
+  els.railHideBtn.addEventListener("click", () => {
+    els.togglePrompterBtn.click();
+    els.railHideBtn.textContent = els.togglePrompterBtn.textContent;
   });
 
   els.flipCamBtn.addEventListener("click", async () => {
@@ -1641,7 +1836,8 @@
   });
 
   els.heightRange.addEventListener("input", () => {
-    state.height = Number(els.heightRange.value);
+    if (isLandscapePhone()) state.landscapeHeight = Number(els.heightRange.value);
+    else state.height = Number(els.heightRange.value);
     applySettingsUI();
     saveStorage();
   });
@@ -1734,7 +1930,13 @@
     showToast("Script-Only Mode active");
   });
 
-  window.addEventListener("resize", updateFrameGuide);
+  window.addEventListener("resize", () => {
+    updateFrameGuide();
+    applySettingsUI();
+  });
+  window.addEventListener("orientationchange", () => {
+    setTimeout(() => { updateFrameGuide(); applySettingsUI(); }, 250);
+  });
 
   /* Boot */
   loadStorage();

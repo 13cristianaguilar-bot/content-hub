@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060A14">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="2027 Austin">
+  <title>2027 Mastermind &amp; Content Sprint · Austin</title>
+  <meta name="description" content="Private four-person 2027 Mastermind and Content Sprint in Austin, Texas. One day, 9:00 AM to 6:30 PM CT, hosted by Cristian Aguilar and Sagun Sedai.">
+  <meta property="og:title" content="2027 Mastermind &amp; Content Sprint">
+  <meta property="og:description" content="A private room for four builders in Austin. One day, 9:00 AM to 6:30 PM CT. Hosted by Cristian Aguilar and Sagun Sedai.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://13cristianaguilar-bot.github.io/content-hub/2027-mastermind/">
+  <meta property="og:image" content="https://13cristianaguilar-bot.github.io/content-hub/2027-mastermind/assets/austin-evening.jpg">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="848">
+  <meta property="og:image:alt" content="Austin, Texas skyline in December at evening.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="2027 Mastermind &amp; Content Sprint">
+  <meta name="twitter:description" content="A private room for four builders in Austin. One day, 9:00 AM to 6:30 PM CT.">
+  <meta name="twitter:image" content="https://13cristianaguilar-bot.github.io/content-hub/2027-mastermind/assets/austin-evening.jpg">
+  <link rel="canonical" href="https://13cristianaguilar-bot.github.io/content-hub/2027-mastermind/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060A14'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23D6B26E' stroke-width='2'/%3E%3Ccircle cx='16' cy='7' r='1.7' fill='%23C81E3A'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/austin-evening.jpg" as="image">
+  <link rel="preload" href="assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+
+  <a class="skip" href="#thesis">Skip to the thesis</a>
+
+  <header class="nav" id="nav">
+    <a class="brand" href="#hero">
+      <span class="brand-y">2027</span>
+      <span class="brand-p">Austin</span>
+    </a>
+    <div class="nav-actions">
+      <button type="button" class="sound" id="sound" aria-pressed="false" aria-label="Sound off. Turn on the room tone.">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="ico-off"><path d="M4 10h3.2L12 6.2v11.6L7.2 14H4v-4z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M16 9.5l4.5 5M20.5 9.5L16 14.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="ico-on"><path d="M4 10h3.2L12 6.2v11.6L7.2 14H4v-4z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M15.5 9.2a3.6 3.6 0 0 1 0 5.6M17.8 7a6.4 6.4 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+        <span id="sound-label">Sound Off</span>
+      </button>
+      <a class="nav-lock" href="#rsvp"><span class="short">Lock Seat</span><span class="long">Lock Your Seat</span></a>
+    </div>
+  </header>
+
+  <nav class="rail" aria-label="Chapters">
+    <a href="#hero" data-chapter="hero" aria-label="Chapter 1, Invitation">01</a>
+    <a href="#thesis" data-chapter="thesis" aria-label="Chapter 2, Thesis">02</a>
+    <a href="#day" data-chapter="day" aria-label="Chapter 3, The Day">03</a>
+    <a href="#room" data-chapter="room" aria-label="Chapter 4, The Room">04</a>
+    <a href="#rsvp" data-chapter="rsvp" aria-label="Chapter 5, RSVP">05</a>
+  </nav>
+
+  <main>
+    <section class="hero" id="hero">
+      <img class="hero-photo" src="assets/austin-evening.jpg" width="1920" height="848" alt="Austin, Texas skyline in December at evening." fetchpriority="high">
+      <div class="hero-grade" aria-hidden="true"></div>
+      <canvas id="atmosphere" class="hero-layer" aria-hidden="true"></canvas>
+      <canvas id="motes" class="hero-layer" aria-hidden="true"></canvas>
+
+      <div class="hero-content">
+        <div class="wrap hero-top">
+          <p class="eyebrow rise" style="--d:.05s"><span>Chapter 01</span> Private invitation</p>
+          <h1>
+            <span class="ln"><span>2027</span></span>
+            <span class="ln"><span>Mastermind</span></span>
+            <span class="ln"><span class="gold">&amp; Content<span class="sp"> </span><br class="mobile-br">Sprint</span></span>
+          </h1>
+          <p class="deck rise" style="--d:.55s">Four builders. One hyper-intentional day in Austin.</p>
+          <p class="hosts rise" style="--d:.68s">
+            <span><b>Cristian Aguilar</b> Signal Marketing</span>
+            <span><b>Sagun Sedai</b> The Austin Report</span>
+          </p>
+        </div>
+
+        <div class="wrap hero-bottom">
+          <div class="status rise" style="--d:.78s">
+            <p class="status-live"><i class="lamp" aria-hidden="true"></i><span class="status-lines"><span>2 of 4 seats held</span><span>2 private invites</span></span></p>
+            <p class="status-when"><span>Fri Dec 25, target</span><span>9:00 AM to 6:30 PM CT</span></p>
+            <p class="status-flex">The day locks across Dec 25 to Dec 30, when all four can keep it.</p>
+          </div>
+          <div class="cta-row rise" style="--d:.9s">
+            <a class="btn btn-gold" href="#thesis">Enter the Room</a>
+            <a class="btn btn-ghost" href="#rsvp">Lock Your Seat</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="chapter" id="thesis">
+      <div class="wrap">
+        <div class="thesis-grid">
+          <div class="chapter-intro" data-reveal>
+            <p class="eyebrow"><span>Chapter 02</span> The thesis</p>
+            <h2>Our breaks are making content.</h2>
+            <p class="lede">High-output 2027 planning without laptop burnout.</p>
+            <p>Three 90-minute Deep Work Strategy Blocks alternate with three Content Recharge Breaks. The breaks are shoots. A working lunch and a closing dinner hold the relationships.</p>
+          </div>
+
+          <div class="composition" data-reveal data-d="1">
+            <p class="lbl">Share of the 9.5 hours</p>
+            <div class="clock-wrap">
+              <svg viewBox="0 0 220 220" role="img" aria-label="Share of 9.5 hours: 4.5 deep work strategy, 2 content recharge shoots, 2 lunch and dinner, 1 north star alignment.">
+                <g transform="rotate(-90 110 110)" fill="none" stroke-width="12">
+                  <circle cx="110" cy="110" r="86" stroke="rgba(244,242,236,0.08)"/>
+                  <circle cx="110" cy="110" r="86" stroke="#8EACEA" stroke-dasharray="249.89 290.46" stroke-dashoffset="0"/>
+                  <circle cx="110" cy="110" r="86" stroke="#C81E3A" stroke-dasharray="111.06 429.29" stroke-dashoffset="-253.09"/>
+                  <circle cx="110" cy="110" r="86" stroke="#D6B26E" stroke-dasharray="111.06 429.29" stroke-dashoffset="-367.36"/>
+                  <circle cx="110" cy="110" r="86" stroke="#F4F2EC" stroke-dasharray="55.53 484.82" stroke-dashoffset="-481.62"/>
+                </g>
+              </svg>
+              <div class="clock-center" aria-hidden="true">
+                <b id="hours-total">9.5</b>
+                <span>Hours</span>
+              </div>
+            </div>
+            <ul class="legend">
+              <li data-tone="work" style="--p:47.37"><b data-count="4.5">4.5</b><span>hrs</span><em>Deep Work Strategy</em><i></i></li>
+              <li data-tone="break" style="--p:21.05"><b data-count="2">2.0</b><span>hrs</span><em>Content Recharge Shoots</em><i></i></li>
+              <li data-tone="table" style="--p:21.05"><b data-count="2">2.0</b><span>hrs</span><em>Lunch and Dinner</em><i></i></li>
+              <li data-tone="align" style="--p:10.53"><b data-count="1">1.0</b><span>hr</span><em>North Star Alignment</em><i></i></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="leave" data-reveal>
+          <div class="leave-head">
+            <p class="lbl">6:30 PM CT</p>
+            <h3>What leaves the room</h3>
+          </div>
+          <ol>
+            <li>
+              <span>01</span>
+              <div>
+                <b>The plan</b>
+                <p>A 2027 North Star, offer and revenue architecture, content systems and distribution, and a Q1 90-day execution sprint.</p>
+              </div>
+            </li>
+            <li>
+              <span>02</span>
+              <div>
+                <b>The footage</b>
+                <p>Walk-and-talk clips, a four-way roundtable, and wrap reels. Filmed on the breaks.</p>
+              </div>
+            </li>
+            <li>
+              <span>03</span>
+              <div>
+                <b>The table</b>
+                <p>Key introductions at lunch. Closing dinner and a toast.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="chapter" id="day" data-tone="align">
+      <div class="wash wash-align" aria-hidden="true"></div>
+      <div class="wash wash-work" aria-hidden="true"></div>
+      <div class="wash wash-break" aria-hidden="true"></div>
+      <div class="wash wash-table" aria-hidden="true"></div>
+      <div class="wrap day-wrap">
+        <div class="chapter-intro" data-reveal>
+          <p class="eyebrow"><span>Chapter 03</span> The day</p>
+          <h2>Nine blocks. One day.</h2>
+          <p class="lede">9:00 AM to 6:30 PM CT. Select a block. The room changes temperature with the work.</p>
+        </div>
+
+        <div class="ruler" id="ruler" role="group" aria-label="Day architecture">
+          <button type="button" class="seg" style="--mins:60" data-tone="align" data-ghost="9:00" data-range="9:00 to 10:00 AM CT" data-kicker="Arrival" data-title="Arrivals &amp; 2027 North Star" data-duration="60 min" data-focus="Arrive and name the 2027 North Star." data-output="A shared North Star for the day." aria-pressed="false" aria-label="9:00 AM. Arrivals and 2027 North Star. 60 minutes.">
+            <span class="seg-time">9:00</span>
+            <span class="seg-name">North Star</span>
+          </button>
+          <button type="button" class="seg" style="--mins:90" data-tone="work" data-ghost="10:00" data-range="10:00 to 11:30 AM CT" data-kicker="Deep Work" data-title="Offers &amp; Revenue Architecture" data-duration="90 min" data-focus="Offers and revenue architecture." data-output="A clearer offer and revenue structure." aria-pressed="false" aria-label="10:00 AM. Deep Work 1. Offers and Revenue Architecture. 90 minutes.">
+            <span class="seg-time">10:00</span>
+            <span class="seg-name">Deep Work 1</span>
+          </button>
+          <button type="button" class="seg" style="--mins:45" data-tone="break" data-ghost="11:30" data-range="11:30 AM to 12:15 PM CT" data-kicker="Content Break" data-title="Walk-and-Talk Clips" data-duration="45 min" data-focus="Walk-and-talk clips. The break is the shoot." data-output="Walk-and-talk clips filmed in Austin." aria-pressed="false" aria-label="11:30 AM. Content Break 1. Walk-and-Talk Clips. 45 minutes.">
+            <span class="seg-time">11:30</span>
+            <span class="seg-name">Break 1</span>
+          </button>
+          <button type="button" class="seg" style="--mins:75" data-tone="table" data-ghost="12:15" data-range="12:15 to 1:30 PM CT" data-kicker="Table" data-title="Working Lunch &amp; Key Introductions" data-duration="75 min" data-focus="Working lunch and key introductions." data-output="Introductions made with the work still on the table." aria-pressed="false" aria-label="12:15 PM. Working Lunch and Key Introductions. 75 minutes.">
+            <span class="seg-time">12:15</span>
+            <span class="seg-name">Lunch</span>
+          </button>
+          <button type="button" class="seg" style="--mins:90" data-tone="work" data-ghost="1:30" data-range="1:30 to 3:00 PM CT" data-kicker="Deep Work" data-title="Content Systems &amp; Distribution" data-duration="90 min" data-focus="Content systems and distribution." data-output="A content system and a distribution plan." aria-pressed="false" aria-label="1:30 PM. Deep Work 2. Content Systems and Distribution. 90 minutes.">
+            <span class="seg-time">1:30</span>
+            <span class="seg-name">Deep Work 2</span>
+          </button>
+          <button type="button" class="seg" style="--mins:45" data-tone="break" data-ghost="3:00" data-range="3:00 to 3:45 PM CT" data-kicker="Content Break" data-title="4-Way Roundtable" data-duration="45 min" data-focus="A four-person roundtable, filmed." data-output="A roundtable with all four builders." aria-pressed="false" aria-label="3:00 PM. Content Break 2. 4-Way Roundtable. 45 minutes.">
+            <span class="seg-time">3:00</span>
+            <span class="seg-name">Break 2</span>
+          </button>
+          <button type="button" class="seg" style="--mins:90" data-tone="work" data-ghost="3:45" data-range="3:45 to 5:15 PM CT" data-kicker="Deep Work" data-title="Q1 90-Day Execution Sprint" data-duration="90 min" data-focus="The first 90 days of 2027, written as an execution sprint." data-output="A Q1 90-day execution sprint." aria-pressed="false" aria-label="3:45 PM. Deep Work 3. Q1 90-Day Execution Sprint. 90 minutes.">
+            <span class="seg-time">3:45</span>
+            <span class="seg-name">Deep Work 3</span>
+          </button>
+          <button type="button" class="seg" style="--mins:30" data-tone="break" data-ghost="5:15" data-range="5:15 to 5:45 PM CT" data-kicker="Content Break" data-title="Wrap Reels &amp; 2027 Commitments" data-duration="30 min" data-focus="Wrap reels, and the commitments each builder will keep." data-output="Wrap reels and stated 2027 commitments." aria-pressed="false" aria-label="5:15 PM. Content Break 3. Wrap Reels and 2027 Commitments. 30 minutes.">
+            <span class="seg-time">5:15</span>
+            <span class="seg-name">Break 3</span>
+          </button>
+          <button type="button" class="seg" style="--mins:45" data-tone="table" data-ghost="5:45" data-range="5:45 to 6:30 PM CT" data-kicker="Close" data-title="Closing Dinner &amp; Toast" data-duration="45 min" data-focus="Dinner, then a toast." data-output="The day closed at the table." aria-pressed="false" aria-label="5:45 PM. Closing Dinner and Toast. 45 minutes.">
+            <span class="seg-time">5:45</span>
+            <span class="seg-name">Dinner</span>
+          </button>
+        </div>
+
+        <div class="stage">
+          <p class="ghost" id="d-ghost" aria-hidden="true">9:00</p>
+          <div class="detail" id="detail">
+            <p class="d-kicker" id="d-kicker">Arrival</p>
+            <p class="d-range" id="d-range">9:00 to 10:00 AM CT</p>
+            <h3 id="d-title">Arrivals &amp; 2027 North Star</h3>
+            <p class="d-dur" id="d-dur">60 min</p>
+            <div class="d-grid">
+              <div>
+                <p class="lbl">Focus</p>
+                <p id="d-focus">Arrive and name the 2027 North Star.</p>
+              </div>
+              <div>
+                <p class="lbl">Output</p>
+                <p id="d-output">A shared North Star for the day.</p>
+              </div>
+            </div>
+          </div>
+          <div class="scrub-nav">
+            <button type="button" class="btn btn-ghost" id="prev-block">Previous</button>
+            <p id="block-count">01 / 09</p>
+            <button type="button" class="btn btn-ghost" id="next-block">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="chapter" id="room">
+      <div class="wrap">
+        <div class="chapter-intro" data-reveal>
+          <p class="eyebrow"><span>Chapter 04</span> The room</p>
+          <h2>Four seats.</h2>
+          <p class="lede">Two hosts. Two private invites. Names of the invited seats stay off this page.</p>
+        </div>
+
+        <div class="room-grid">
+          <article class="seat host" data-reveal>
+            <p class="seat-no">Seat 01 · Host</p>
+            <h3>Cristian Aguilar</h3>
+            <p class="org">Signal Marketing</p>
+            <p>AI-leveraged content operations, short-form systems, client acquisition.</p>
+          </article>
+          <article class="seat host" data-reveal data-d="1">
+            <p class="seat-no">Seat 02 · Host</p>
+            <h3>Sagun Sedai</h3>
+            <p class="org">The Austin Report <span class="handle">@austinreport</span></p>
+            <p>Austin media, live dinners, sponsorships, connector.</p>
+          </article>
+          <article class="seat reserved" data-reveal data-d="2">
+            <p class="seat-no">Reserved</p>
+            <h3>Invited Seat 03</h3>
+            <p class="org">Private reserved invite</p>
+            <p>The name is held. It is not printed here.</p>
+          </article>
+          <article class="seat reserved" data-reveal data-d="3">
+            <p class="seat-no">Reserved</p>
+            <h3>Invited Seat 04</h3>
+            <p class="org">Private reserved invite</p>
+            <p>The name is held. It is not printed here.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="chapter" id="rsvp">
+      <div class="wrap rsvp-grid">
+        <div>
+          <div class="chapter-intro" data-reveal>
+            <p class="eyebrow"><span>Chapter 05</span> Lock your seat</p>
+            <h2>Three steps. Then the room.</h2>
+            <p class="lede">Your pass is the RSVP. Text it to the hosts. The day locks when all four can keep it.</p>
+          </div>
+
+          <ol class="stepper" aria-label="RSVP progress">
+            <li><button type="button" data-step-ind="1" aria-current="step"><span>01</span> Name</button></li>
+            <li><button type="button" data-step-ind="2"><span>02</span> Focus</button></li>
+            <li><button type="button" data-step-ind="3"><span>03</span> Pass</button></li>
+          </ol>
+
+          <form id="rsvp-form" novalidate>
+            <div class="step is-on" id="step-1" data-step="1">
+              <h3>Your name, and the days you can keep.</h3>
+              <label class="field" for="guest-name">
+                <span>Your name</span>
+                <input id="guest-name" name="name" type="text" autocomplete="name" maxlength="48" enterkeyhint="next" placeholder="Type your name">
+              </label>
+
+              <p class="field-label" id="dates-label">Days you can keep</p>
+              <div class="dates" role="group" aria-labelledby="dates-label">
+                <button type="button" class="date" data-label="Fri Dec 25" aria-pressed="false">
+                  <span class="dow">Fri</span>
+                  <span class="dom">Dec 25</span>
+                  <span class="flag">Target</span>
+                </button>
+                <button type="button" class="date" data-label="Sat Dec 26" aria-pressed="false">
+                  <span class="dow">Sat</span>
+                  <span class="dom">Dec 26</span>
+                </button>
+                <button type="button" class="date" data-label="Sun Dec 27" aria-pressed="false">
+                  <span class="dow">Sun</span>
+                  <span class="dom">Dec 27</span>
+                </button>
+                <button type="button" class="date" data-label="Mon Dec 28" aria-pressed="false">
+                  <span class="dow">Mon</span>
+                  <span class="dom">Dec 28</span>
+                </button>
+                <button type="button" class="date" data-label="Tue Dec 29" aria-pressed="false">
+                  <span class="dow">Tue</span>
+                  <span class="dom">Dec 29</span>
+                </button>
+                <button type="button" class="date" data-label="Wed Dec 30" aria-pressed="false">
+                  <span class="dow">Wed</span>
+                  <span class="dom">Dec 30</span>
+                </button>
+              </div>
+              <p class="hint" id="date-count" aria-live="polite">Select at least one day. Target is Fri Dec 25.</p>
+              <p class="form-error" id="error-1" aria-live="polite"></p>
+              <div class="step-nav">
+                <button type="button" class="btn btn-gold" id="to-step-2">Continue</button>
+              </div>
+            </div>
+
+            <div class="step" id="step-2" data-step="2" hidden>
+              <h3>Your 2027 focus, and what you want filmed.</h3>
+              <p class="field-label" id="focus-label">Number one focus</p>
+              <div class="chips" role="group" aria-labelledby="focus-label" id="focus-chips">
+                <button type="button" class="chip" data-value="2027 North Star" aria-pressed="false">2027 North Star</button>
+                <button type="button" class="chip" data-value="Offers &amp; Revenue" aria-pressed="false">Offers &amp; Revenue</button>
+                <button type="button" class="chip" data-value="Content Systems" aria-pressed="false">Content Systems</button>
+                <button type="button" class="chip" data-value="Distribution" aria-pressed="false">Distribution</button>
+                <button type="button" class="chip" data-value="Q1 90-Day Sprint" aria-pressed="false">Q1 90-Day Sprint</button>
+              </div>
+              <label class="field" for="focus-custom">
+                <span>Or type your focus</span>
+                <input id="focus-custom" type="text" maxlength="80" placeholder="Type your own">
+              </label>
+
+              <p class="field-label" id="format-label">Format to film on the breaks</p>
+              <div class="chips" role="group" aria-labelledby="format-label" id="format-chips">
+                <button type="button" class="chip" data-value="Walk-and-Talk" aria-pressed="false">Walk-and-Talk</button>
+                <button type="button" class="chip" data-value="Roundtable" aria-pressed="false">Roundtable</button>
+                <button type="button" class="chip" data-value="Wrap Reel" aria-pressed="false">Wrap Reel</button>
+              </div>
+              <label class="field" for="format-custom">
+                <span>Or type a format</span>
+                <input id="format-custom" type="text" maxlength="80" placeholder="Type your own">
+              </label>
+              <p class="form-error" id="error-2" aria-live="polite"></p>
+              <div class="step-nav">
+                <button type="button" class="btn btn-ghost back" id="back-1">Back</button>
+                <button type="button" class="btn btn-gold" id="to-step-3">Build Pass</button>
+              </div>
+            </div>
+
+            <div class="step" id="step-3" data-step="3" hidden>
+              <h3 class="sr-only">Your private room pass</h3>
+              <article class="pass" id="pass" aria-label="Private room pass">
+                <div class="pass-top">
+                  <p>Private Room Pass</p>
+                  <p>Austin · 2027</p>
+                </div>
+                <p class="monogram" id="pass-mark" aria-hidden="true">AA</p>
+                <h3 id="pass-name">Name</h3>
+                <p class="pass-place">Austin, Texas</p>
+                <p class="pass-time">9:00 AM CT</p>
+                <dl>
+                  <div>
+                    <dt>Dates that work</dt>
+                    <dd id="pass-dates"></dd>
+                  </div>
+                  <div>
+                    <dt>2027 focus</dt>
+                    <dd id="pass-focus"></dd>
+                  </div>
+                  <div>
+                    <dt>Format to film</dt>
+                    <dd id="pass-format"></dd>
+                  </div>
+                </dl>
+                <p class="pass-note" id="pass-note"></p>
+                <p class="pass-foot">Four builders. One day. 9:00 AM to 6:30 PM CT.</p>
+                <span class="sheen" aria-hidden="true"></span>
+              </article>
+
+              <p class="field-label">RSVP text</p>
+              <pre class="plain" id="rsvp-plain"></pre>
+              <p class="hint">Text RSVP opens your messages with this note ready. You choose who receives it. No seat is held until the hosts have it.</p>
+              <p class="form-error" id="copy-status" aria-live="polite"></p>
+              <div class="actions">
+                <a class="btn btn-gold" id="sms-link" href="sms:?&amp;body=">Text RSVP</a>
+                <button type="button" class="btn btn-ghost" id="copy-rsvp">Copy RSVP Text</button>
+              </div>
+              <div class="step-nav">
+                <button type="button" class="btn btn-ghost" id="edit-rsvp">Edit RSVP</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <aside class="rsvp-aside" aria-label="Room facts" data-reveal>
+          <p class="lbl">The room</p>
+          <p class="aside-stat"><b>2</b> of 4 seats held</p>
+          <p class="aside-stat"><b>2</b> private invites</p>
+          <hr>
+          <p class="lbl">Target</p>
+          <p class="aside-strong">Friday, Dec 25</p>
+          <p>9:00 AM to 6:30 PM CT</p>
+          <hr>
+          <p class="lbl">Place</p>
+          <p class="aside-strong">Austin, Texas</p>
+          <p>Flexible Dec 25 to Dec 30.</p>
+          <hr>
+          <p class="lbl">Hosts</p>
+          <p>Cristian Aguilar</p>
+          <p>Sagun Sedai</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <div class="wrap">
+      <p>2027 Mastermind &amp; Content Sprint. Austin, Texas.</p>
+      <p>Hosts: Cristian Aguilar, Signal Marketing. Sagun Sedai, The Austin Report, @austinreport.</p>
+      <p class="credit">Austin skyline, December evening. Photograph by Steve (mrlaugh), Wikimedia Commons, CC BY-SA 2.0.</p>
+    </div>
+  </footer>
+
+  <noscript>
+    <p class="noscript">This invitation uses JavaScript for the day selector, the room tone, and the private room pass.</p>
+  </noscript>
+  <script src="app.js" defer></script>
+</body>
+</html>

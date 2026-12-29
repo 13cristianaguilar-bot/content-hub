@@ -199,9 +199,9 @@ async function buildState(sb: ReturnType<typeof admin>) {
 
   const byCommitment: Record<string, { title: string; yes: number; total: number }> = {};
   const byWeekday = [1, 2, 3, 4, 5, 6, 7].map((d) => ({ weekday: d, yes: 0, total: 0 }));
-  for (const o of occurrences as Array<{ title: string; local_date: string; starts_at: string; checkin?: { status?: string } | null }>) {
+  for (const o of occurrences as Array<{ title: string; local_date: string; starts_at: string; checkin?: { status?: string; source?: string } | null }>) {
     if (o.local_date > today) continue;
-    if (!o.checkin) continue;
+    if (!o.checkin || o.checkin.source === "system") continue;
     const hit = o.checkin?.status === "yes" ? 1 : 0;
     if (!byCommitment[o.title]) byCommitment[o.title] = { title: o.title, yes: 0, total: 0 };
     byCommitment[o.title].yes += hit;
@@ -218,8 +218,8 @@ async function buildState(sb: ReturnType<typeof admin>) {
     patterns.push(`You hit ${row.title} ${pct}% of the time.`);
   }
   const weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  const sales = (occurrences as Array<{ title: string; local_date: string; checkin?: { status?: string } | null }>).filter((o) =>
-    o.title.toLowerCase().includes("sales")
+  const sales = (occurrences as Array<{ title: string; local_date: string; checkin?: { status?: string; source?: string } | null }>).filter((o) =>
+    o.title.toLowerCase().includes("sales") && o.checkin && o.checkin.source !== "system"
   );
   if (sales.length >= 3) {
     const friday = sales.filter((o) => weekdayOf(o.local_date) === 5);
@@ -228,8 +228,8 @@ async function buildState(sb: ReturnType<typeof admin>) {
       patterns.push(`Sales blocks land ${pct}% of the time on Fridays.`);
     }
   }
-  const gymMorning = (occurrences as Array<{ title: string; starts_at: string; checkin?: { status?: string } | null }>).filter((o) => {
-    if (o.title !== "Gym") return false;
+  const gymMorning = (occurrences as Array<{ title: string; starts_at: string; checkin?: { status?: string; source?: string } | null }>).filter((o) => {
+    if (o.title !== "Gym" || !o.checkin || o.checkin.source === "system") return false;
     return chicagoParts(new Date(o.starts_at)).hour < 12;
   });
   if (gymMorning.length >= 3) {

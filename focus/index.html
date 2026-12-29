@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080808" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Signal" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Signal Focus</title>
+  <meta name="description" content="Personal accountability for Cristian Aguilar." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" />
+  <link rel="apple-touch-startup-image" href="./icons/splash-1242x2208.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3)" />
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+  <div id="splash" class="splash" aria-hidden="true">
+    <svg class="wave" viewBox="0 0 120 120" aria-hidden="true">
+      <rect x="18" y="46" width="10" height="28" rx="5"></rect>
+      <rect x="36" y="34" width="10" height="52" rx="5"></rect>
+      <rect x="54" y="22" width="10" height="76" rx="5"></rect>
+      <rect x="72" y="30" width="10" height="60" rx="5"></rect>
+      <rect x="90" y="42" width="10" height="36" rx="5"></rect>
+    </svg>
+    <p>Signal</p>
+  </div>
+
+  <div id="lock" class="lock hidden">
+    <div class="lock-card">
+      <svg class="wave small" viewBox="0 0 120 120" aria-hidden="true">
+        <rect x="18" y="46" width="10" height="28" rx="5"></rect>
+        <rect x="36" y="34" width="10" height="52" rx="5"></rect>
+        <rect x="54" y="22" width="10" height="76" rx="5"></rect>
+        <rect x="72" y="30" width="10" height="60" rx="5"></rect>
+        <rect x="90" y="42" width="10" height="36" rx="5"></rect>
+      </svg>
+      <h1>Open your install link</h1>
+      <p>Signal stores a private key on this phone the first time you open the link. No password screen.</p>
+    </div>
+  </div>
+
+  <div id="onboard" class="onboard hidden">
+    <div class="onboard-inner">
+      <p class="eyebrow">Install Signal</p>
+      <h1>Put this on your Home Screen</h1>
+      <p class="lede">iPhone only sends these check-ins after Signal lives on your Home Screen. Three steps.</p>
+      <ol class="steps">
+        <li>
+          <div class="phone" aria-hidden="true">
+            <div class="phone-bar"></div>
+            <div class="phone-body"></div>
+            <div class="share-pulse">Share</div>
+          </div>
+          <div>
+            <strong>1. Tap Share</strong>
+            <span>In Safari, tap the Share button at the bottom of the screen.</span>
+          </div>
+        </li>
+        <li>
+          <div class="phone" aria-hidden="true">
+            <div class="sheet-row">Add to Home Screen</div>
+          </div>
+          <div>
+            <strong>2. Add to Home Screen</strong>
+            <span>Scroll the sheet and tap Add to Home Screen, then Add.</span>
+          </div>
+        </li>
+        <li>
+          <div class="phone" aria-hidden="true">
+            <div class="home-icon">
+              <svg viewBox="0 0 120 120"><rect x="18" y="46" width="10" height="28" rx="5"></rect><rect x="36" y="34" width="10" height="52" rx="5"></rect><rect x="54" y="22" width="10" height="76" rx="5"></rect><rect x="72" y="30" width="10" height="60" rx="5"></rect><rect x="90" y="42" width="10" height="36" rx="5"></rect></svg>
+            </div>
+          </div>
+          <div>
+            <strong>3. Open Signal, then Enable notifications</strong>
+            <span>Launch it from the icon, not Safari. Then tap Enable notifications.</span>
+          </div>
+        </li>
+      </ol>
+      <button type="button" class="btn primary" id="onboardDone">I added it</button>
+      <p class="muted" style="margin-top:12px">Already on the Home Screen? Open Signal from the icon.</p>
+    </div>
+  </div>
+
+  <div id="app" class="app hidden">
+    <header class="top">
+      <div>
+        <p class="eyebrow" id="hello">Today</p>
+        <h1 id="screenTitle">Today</h1>
+      </div>
+      <button type="button" class="icon-btn" id="notifyBtn" aria-label="Enable notifications">Notify</button>
+    </header>
+
+    <main>
+      <section id="screen-today" class="screen">
+        <div class="hero">
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="ring-label">
+              <strong id="scorePct">0</strong>
+              <span>today</span>
+            </div>
+          </div>
+          <div class="hero-meta">
+            <div class="flame-row">
+              <svg class="flame" viewBox="0 0 32 40" aria-hidden="true">
+                <path d="M16 2c2 7-6 9-6 16a8 8 0 0 0 16 0c0-4-2-7-4-10 6 3 10 8 10 14a12 12 0 1 1-24 0C8 12 16 10 16 2z"></path>
+              </svg>
+              <div>
+                <strong id="streakCount">0</strong>
+                <span>day streak</span>
+              </div>
+            </div>
+            <p id="scoreLine">0 of 0 points</p>
+            <p class="muted" id="levelLine">Level 1</p>
+          </div>
+        </div>
+        <div id="timeline" class="timeline"></div>
+      </section>
+
+      <section id="screen-streaks" class="screen hidden">
+        <div class="level-card">
+          <svg class="flame big" viewBox="0 0 32 40" aria-hidden="true">
+            <path d="M16 2c2 7-6 9-6 16a8 8 0 0 0 16 0c0-4-2-7-4-10 6 3 10 8 10 14a12 12 0 1 1-24 0C8 12 16 10 16 2z"></path>
+          </svg>
+          <p class="eyebrow">Streak</p>
+          <h2 id="streakHero">0 days</h2>
+          <p class="muted" id="levelHero">Level 1, Spark</p>
+          <div class="xp"><div id="xpBar"></div></div>
+          <p class="muted" id="xpLine">0 / 100 to next level</p>
+        </div>
+        <div id="hitList" class="stack"></div>
+      </section>
+
+      <section id="screen-insights" class="screen hidden">
+        <div id="patternList" class="stack"></div>
+        <h2 class="section-title">Hit rate by commitment</h2>
+        <div id="commitChart" class="chart"></div>
+        <h2 class="section-title">Hit rate by weekday</h2>
+        <div id="weekChart" class="chart"></div>
+      </section>
+
+      <section id="screen-goals" class="screen hidden">
+        <div class="section-head">
+          <h2 class="section-title">Goals</h2>
+          <button type="button" class="text-btn" id="addGoal">Add</button>
+        </div>
+        <div id="goalList" class="stack"></div>
+        <div class="section-head">
+          <h2 class="section-title">Commitments</h2>
+          <button type="button" class="text-btn" id="addCommit">Add</button>
+        </div>
+        <div id="commitList" class="stack"></div>
+      </section>
+    </main>
+
+    <nav class="tabs" aria-label="Primary">
+      <button type="button" class="tab on" data-screen="today">Today</button>
+      <button type="button" class="tab" data-screen="streaks">Streaks</button>
+      <button type="button" class="tab" data-screen="insights">Insights</button>
+      <button type="button" class="tab" data-screen="goals">Goals</button>
+    </nav>
+  </div>
+
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-card">
+      <p class="eyebrow">Check in</p>
+      <h2 id="sheetTitle">You on it?</h2>
+      <p class="muted" id="sheetBody">One tap logs it.</p>
+      <div class="sheet-actions">
+        <button type="button" class="btn primary" data-status="yes">Yes</button>
+        <button type="button" class="btn" data-status="soon">Soon</button>
+        <button type="button" class="btn ghost" data-status="skip">Skip</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor" class="sheet hidden" role="dialog" aria-modal="true">
+    <form class="sheet-card" id="editorForm">
+      <p class="eyebrow" id="editorEyebrow">Edit</p>
+      <h2 id="editorTitle">Item</h2>
+      <div id="editorFields"></div>
+      <div class="sheet-actions">
+        <button type="submit" class="btn primary">Save</button>
+        <button type="button" class="btn ghost" id="editorCancel">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
